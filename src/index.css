@@ -1,0 +1,414 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+* {
+  box-sizing: border-box;
+    margin: 0;
+      padding: 0;
+      }
+
+      body {
+        font-family: 'Inter', sans-serif;
+          background: #090d0b;
+            color: #f4fff7;
+            }
+
+            button {
+              font-family: inherit;
+                cursor: pointer;
+                  border: none;
+                  }
+
+                  #root {
+                    min-height: 100vh;
+                    }
+
+                    .app {
+                      min-height: 100vh;
+                        max-width: 600px;
+                          margin: auto;
+                            padding: 22px 18px 110px;
+                              background: #090d0b;
+                              }
+
+                              .header {
+                                display: flex;
+                                  align-items: center;
+                                    justify-content: space-between;
+                                      margin-bottom: 45px;
+                                      }
+
+                                      .logo {
+                                        font-size: 25px;
+                                          font-weight: 900;
+                                            letter-spacing: -1px;
+                                            }
+
+                                            .logo span {
+                                              color: #72f59b;
+                                              }
+
+                                              .balance {
+                                                background: #15251b;
+                                                  border: 1px solid #285438;
+                                                    padding: 10px 13px;
+                                                      border-radius: 12px;
+                                                        font-size: 13px;
+                                                          font-weight: 700;
+                                                            color: #8bffae;
+                                                            }
+
+                                                            .welcome {
+                                                              padding: 28px 22px;
+                                                                border-radius: 22px;
+                                                                  background: linear-gradient(135deg, #183b27, #101d16 75%);
+                                                                    border: 1px solid #28543a;
+                                                                      margin-bottom: 38px;
+                                                                      }
+
+                                                                      .eyebrow {
+                                                                        color: #80f5a3;
+                                                                          font-size: 11px;
+                                                                            font-weight: 800;
+                                                                              letter-spacing: 2px;
+                                                                                margin-bottom: 16px;
+                                                                                }
+
+                                                                                .welcome h1 {
+                                                                                  font-size: 43px;
+                                                                                    line-height: 1.08;
+                                                                                      letter-spacing: -2px;
+                                                                                        margin-bottom: 15px;
+                                                                                        }
+
+                                                                                        .welcome h1 span {
+                                                                                          color: #72f59b;
+                                                                                          }
+
+                                                                                          .welcome > p:last-child {
+                                                                                            color: #b2c5b8;
+                                                                                              font-size: 13px;
+                                                                                                line-height: 1.6;
+                                                                                                }
+
+                                                                                                .section-title {
+                                                                                                  display: flex;
+                                                                                                    justify-content: space-between;
+                                                                                                      align-items: center;
+                                                                                                        margin-bottom: 19px;
+                                                                                                        }
+
+                                                                                                        .section-title h2 {
+                                                                                                          font-size: 21px;
+                                                                                                          }
+
+                                                                                                          .section-title span {
+                                                                                                            color: #80f5a3;
+                                                                                                              font-size: 12px;
+                                                                                                              }
+
+                                                                                                              .products {
+                                                                                                                display: grid;
+                                                                                                                  grid-template-columns: repeat(2, minmax(0, 1fr));
+                                                                                                                    gap: 13px;
+                                                                                                                    }
+
+                                                                                                                    .product {
+                                                                                                                      background: #121a15;
+                                                                                                                        border: 1px solid #24372a;
+                                                                                                                          border-radius: 17px;
+                                                                                                                            padding: 13px;
+                                                                                                                              min-width: 0;
+                                                                                                                              }
+
+                                                                                                                              .product-image {
+                                                                                                                                height: 115px;
+                                                                                                                                  background: #1b2a20;
+                                                                                                                                    border-radius: 12px;
+                                                                                                                                      display: flex;
+                                                                                                                                        align-items: center;
+                                                                                                                                          justify-content: center;
+                                                                                                                                            font-size: 48px;
+                                                                                                                                              margin-bottom: 13px;
+                                                                                                                                              }
+
+                                                                                                                                              .category {
+                                                                                                                                                color: #80d99b;
+                                                                                                                                                  font-size: 11px;
+                                                                                                                                                    margin-bottom: 7px;
+                                                                                                                                                    }
+
+                                                                                                                                                    .product h3 {
+                                                                                                                                                      font-size: 14px;
+                                                                                                                                                        min-height: 35px;
+                                                                                                                                                          line-height: 1.4;
+                                                                                                                                                          }
+
+                                                                                                                                                          .product-bottom {
+                                                                                                                                                            display: flex;
+                                                                                                                                                              justify-content: space-between;
+                                                                                                                                                                align-items: center;
+                                                                                                                                                                  margin-top: 13px;
+                                                                                                                                                                    gap: 5px;
+                                                                                                                                                                    }
+
+                                                                                                                                                                    .product-bottom strong {
+                                                                                                                                                                      color: #85f5a5;
+                                                                                                                                                                        font-size: 13px;
+                                                                                                                                                                        }
+
+                                                                                                                                                                        .product-bottom button {
+                                                                                                                                                                          width: 30px;
+                                                                                                                                                                            height: 30px;
+                                                                                                                                                                              border-radius: 9px;
+                                                                                                                                                                                background: #72f59b;
+                                                                                                                                                                                  color: #07120a;
+                                                                                                                                                                                    font-size: 21px;
+                                                                                                                                                                                      font-weight: 700;
+                                                                                                                                                                                      }
+
+                                                                                                                                                                                      .navigation {
+                                                                                                                                                                                        position: fixed;
+                                                                                                                                                                                          bottom: 0;
+                                                                                                                                                                                            left: 50%;
+                                                                                                                                                                                              transform: translateX(-50%);
+                                                                                                                                                                                                width: 100%;
+                                                                                                                                                                                                  max-width: 600px;
+                                                                                                                                                                                                    background: #111914;
+                                                                                                                                                                                                      border-top: 1px solid #26382c;
+                                                                                                                                                                                                        display: flex;
+                                                                                                                                                                                                          justify-content: space-around;
+                                                                                                                                                                                                            padding: 13px 5px 20px;
+                                                                                                                                                                                                            }
+
+                                                                                                                                                                                                            .navigation button {
+                                                                                                                                                                                                              background: transparent;
+                                                                                                                                                                                                                color: #718078;
+                                                                                                                                                                                                                  font-size: 22px;
+                                                                                                                                                                                                                    display: flex;
+                                                                                                                                                                                                                      flex-direction: column;
+                                                                                                                                                                                                                        align-items: center;
+                                                                                                                                                                                                                          gap: 5px;
+                                                                                                                                                                                                                          }
+
+                                                                                                                                                                                                                          .navigation button small {
+                                                                                                                                                                                                                            font-size: 10px;
+                                                                                                                                                                                                                            }
+
+                                                                                                                                                                                                                            .navigation button.active {
+                                                                                                                                                                                                                              color: #80f5a3;
+                                                                                                                                                                                                                              }
+                                                                                                                                                                                                                              
+                                                                                                                                                                                                                              /* Корзина и оформление заказа */
+
+                                                                                                                                                                                                                              .welcome button {
+                                                                                                                                                                                                                                padding: 13px 18px;
+                                                                                                                                                                                                                                  border-radius: 12px;
+                                                                                                                                                                                                                                    font-size: 14px;
+                                                                                                                                                                                                                                      font-weight: 700;
+                                                                                                                                                                                                                                        margin: 10px 8px 0 0;
+                                                                                                                                                                                                                                          background: #1b2a20;
+                                                                                                                                                                                                                                            color: #80f5a3;
+                                                                                                                                                                                                                                              border: 1px solid #39734b;
+                                                                                                                                                                                                                                              }
+
+                                                                                                                                                                                                                                              .welcome button:last-child {
+                                                                                                                                                                                                                                                background: #72f59b;
+                                                                                                                                                                                                                                                  color: #07120a;
+                                                                                                                                                                                                                                                    border: none;
+                                                                                                                                                                                                                                                    }
+
+                                                                                                                                                                                                                                                    .welcome button:active {
+                                                                                                                                                                                                                                                      transform: scale(0.97);
+                                                                                                                                                                                                                                                      }
+
+                                                                                                                                                                                                                                                      .product-bottom button {
+                                                                                                                                                                                                                                                        min-width: 32px;
+                                                                                                                                                                                                                                                          padding: 5px;
+                                                                                                                                                                                                                                                            border-radius: 9px;
+                                                                                                                                                                                                                                                              background: #243b2b;
+                                                                                                                                                                                                                                                                color: #80f5a3;
+                                                                                                                                                                                                                                                                  border: 1px solid #39734b;
+                                                                                                                                                                                                                                                                    font-size: 18px;
+                                                                                                                                                                                                                                                                    }
+
+                                                                                                                                                                                                                                                                    .product-bottom button:active {
+                                                                                                                                                                                                                                                                      background: #72f59b;
+                                                                                                                                                                                                                                                                        color: #07120a;
+                                                                                                                                                                                                                                                                        }
+
+                                                                                                                                                                                                                                                                        /* Экран чека */
+
+                                                                                                                                                                                                                                                                        main > h2 {
+                                                                                                                                                                                                                                                                          margin: 22px 0 16px;
+                                                                                                                                                                                                                                                                            font-size: 22px;
+                                                                                                                                                                                                                                                                            }
+
+                                                                                                                                                                                                                                                                            main > p {
+                                                                                                                                                                                                                                                                              color: #c1d2c5;
+                                                                                                                                                                                                                                                                                font-size: 14px;
+                                                                                                                                                                                                                                                                                  line-height: 1.8;
+                                                                                                                                                                                                                                                                                    margin: 8px 0;
+                                                                                                                                                                                                                                                                                    }
+
+                                                                                                                                                                                                                                                                                    main > button {
+                                                                                                                                                                                                                                                                                      display: block;
+                                                                                                                                                                                                                                                                                        width: 100%;
+                                                                                                                                                                                                                                                                                          margin-top: 22px;
+                                                                                                                                                                                                                                                                                            padding: 15px;
+                                                                                                                                                                                                                                                                                              border-radius: 13px;
+                                                                                                                                                                                                                                                                                                background: #72f59b;
+                                                                                                                                                                                                                                                                                                  color: #07120a;
+                                                                                                                                                                                                                                                                                                    font-size: 15px;
+                                                                                                                                                                                                                                                                                                      font-weight: 800;
+                                                                                                                                                                                                                                                                                                      }
+
+                                                                                                                                                                                                                                                                                                      main > button:active {
+                                                                                                                                                                                                                                                                                                        transform: scale(0.98);
+                                                                                                                                                                                                                                                                                                        }
+
+                                                                                                                                                                                                                                                                                                        .welcome {
+                                                                                                                                                                                                                                                                                                          box-shadow: 0 10px 35px rgba(0, 255, 100, 0.05);
+                                                                                                                                                                                                                                                                                                          }
+
+                                                                                                                                                                                                                                                                                                          /* Чек */
+
+                                                                                                                                                                                                                                                                                                          main > h2:last-of-type {
+                                                                                                                                                                                                                                                                                                            color: #80f5a3;
+                                                                                                                                                                                                                                                                                                              background: #14251a;
+                                                                                                                                                                                                                                                                                                                border: 1px solid #28543a;
+                                                                                                                                                                                                                                                                                                                  padding: 16px;
+                                                                                                                                                                                                                                                                                                                    border-radius: 13px;
+                                                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                                                    
+/* Строка поиска */
+input[type="text"],
+input:not([type]) {
+  width: 100%;
+  padding: 15px 17px;
+  margin: 12px 0 20px;
+  background: #142019;
+  color: #eaffef;
+  border: 1px solid #39734b;
+  border-radius: 13px;
+  font-size: 15px;
+  outline: none;
+  box-sizing: border-box;
+  transition: 0.2s;
+}
+
+input[type="text"]:focus,
+input:not([type]):focus {
+  border-color: #72f59b;
+  box-shadow: 0 0 0 3px rgba(114, 245, 155, 0.12);
+}
+
+input::placeholder {
+  color: #789080;
+}
+
+
+
+/* PROFILE_VEXMART */
+.profile { display: grid; gap: 14px; padding-bottom: 25px; }
+.profile-card { text-align: center; }
+.profile-avatar {
+  width: 76px; height: 76px; margin: 0 auto 15px;
+  display: grid; place-items: center; border-radius: 24px;
+  background: #203b29; font-size: 36px;
+}
+.profile-balance {
+  margin-top: 20px; padding: 15px; border-radius: 15px;
+  background: #14251a;
+}
+.profile-balance h2 { color: #80f5a3; font-size: 28px; }
+.profile-progress {
+  height: 9px; background: #29372d; border-radius: 20px;
+  overflow: hidden; margin-top: 12px;
+}
+.profile-progress span {
+  display: block; width: 0%; height: 100%; background: #72f59b;
+}
+.profile-menu {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.profile-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 16px 12px; border: 1px solid #294333;
+  border-radius: 14px; background: #142019; color: #eaffef;
+}
+.profile-item span { flex: 1; }
+.profile-item b { color: #80f5a3; font-size: 20px; }
+
+
+/* VEXMART_PROFILE_BUTTONS_V1 */
+.profile-item {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.profile-item:active,
+.profile-back:active {
+  transform: scale(0.98);
+}
+.profile-subpage {
+  padding-bottom: 25px;
+}
+.profile-back {
+  width: 100%;
+  margin-top: 18px;
+  padding: 14px;
+  border-radius: 13px;
+  background: #1b2a20;
+  color: #80f5a3;
+  border: 1px solid #39734b;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* VexMart Motion */
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+main {
+  animation: pageEnter 0.24s ease-out;
+}
+
+button {
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease,
+    background-color 0.2s ease;
+}
+
+button:active {
+  transform: scale(0.95);
+}
+
+.product {
+  animation: pageEnter 0.3s ease both;
+}
+
+.navigation button {
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+.navigation button:active {
+  transform: scale(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
