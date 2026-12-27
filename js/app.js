@@ -1,16 +1,33 @@
-
-import { PRODUCTS, START_BALANCE } from "./data.js";
+import { PRODUCTS } from "./data.js";
 
 const app = document.getElementById("app");
 
-let balance = Number(localStorage.getItem("vexmart-balance"));
-if (!Number.isFinite(balance) || balance < 0) {
-  balance = START_BALANCE;
-}
+const API_BASE = "https://vexmartbot.onrender.com";
+const TOKEN_KEY = "vexmart-auth-token";
+
+const icons = {
+  1: "🪨",
+  2: "🍃",
+  3: "🪄",
+  4: "🫙"
+};
+
+let balance = null;
+let currency = "VXC";
+let username = "";
+let telegramName = "";
 
 let cart = [];
 let page = "home";
 let purchases = [];
+
+let authMessage = "Подключи Telegram, чтобы загрузить свой настоящий баланс.";
+let authError = false;
+let authBusy = false;
+let botLink = "";
+let loginTimer = null;
+
+let token = localStorage.getItem(TOKEN_KEY) || "";
 
 try {
   const saved = JSON.parse(
@@ -21,20 +38,344 @@ try {
   purchases = [];
 }
 
-const icons = {
-  1: "🪨",
-  2: "🍃",
-  3: "🪄",
-  4: "🫙"
-};
-
-function save() {
-  localStorage.setItem("vexmart-balance", String(balance));
-  localStorage.setItem("vexmart-purchases", JSON.stringify(purchases));
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[char]);
 }
 
 function money(value) {
-  return `${value} VXC`;
+  if (value === null || value === undefined) {
+    return "— VXC";
+  }
+
+  return `${Number(value).toLocaleString("ru-RU")} ${currency}`;
+}
+
+function save() {
+  localStorage.setItem(
+    "vexmart-purchases",
+    JSON.stringify(purchases)
+  );
+}
+
+async function apiRequest(path, options = {}) {
+  const headers = {
+    ...(options.headers || {})
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers
+  });
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("Сервер вернул некорректный ответ.");
+  }
+
+  if (!response.ok || data.ok === false) {
+    const error = new Error(
+      data.message || data.error || `Ошибка ${response.status}`
+    );
+
+    error.status = response.status;
+    error.code = data.error;
+
+    throw error;
+  }
+
+  return data;
+}
+
+function stopLoginPolling() {
+  if (loginTimer) {
+    clearTimeout(loginTimer);
+    loginTimer = null;
+  }
+}
+
+function clearAuth() {
+  token = "";
+  balance = null;
+  username = "";
+  telegramName = "";
+
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+async function loadWallet() {
+  if (!token) return false;
+
+  try {
+    const data = await apiRequest("/api/wallet");
+
+    balance = Number(data.wallet.balance);
+    currency = data.wallet.currency || "VXC";
+
+    telegramName =
+      data.user.first_name ||
+      data.user.username ||
+      "Пользователь Telegram";
+
+    username = data.user.username || "";
+
+    authMessage = "Telegram подключён. Баланс загружен с сервера.";
+    authError = false;
+
+    render();
+    return true;
+  } catch (error) {
+    if (error.status === 401 || error.status === 409) {
+      clearAuth();
+
+      authMessage =
+        "Сессия недействительна. Подключи Telegram заново.";
+    } else {
+      authMessage =
+        `Не удалось загрузить баланс: ${error.message}`;
+    }
+
+    authError = true;
+    render();
+    return false;
+  }
+}
+
+async function checkExistingSession() {
+  if (!token) {
+    render();
+    return;
+  }
+
+  authMessage = "Проверяем авторизацию...";
+  render();
+
+  try {
+    await apiRequest("/api/auth/me");
+    await loadWallet();
+  } catch {
+    clearAuth();
+    authMessage = "Нужно снова подключить Telegram.";
+    authError = true;
+    render();
+  }
+}
+
+async function connectTelegram() {
+  if (authBusy) return;
+
+  authBusy = true;
+  authError = false;
+  botLink = "";
+  authMessage = "Создаём ссылку для входа...";
+  render();
+
+  stopLoginPolling();
+
+  try {
+    const data = await apiRequest(
+      "/api/auth/telegram/start",
+      { method: "POST" }
+    );
+
+    if (!data.bot_link) {
+      throw new Error("Сервер не вернул ссылку Telegram.");
+    }
+
+    const parsedLink = new URL(data.bot_link);
+    const startPayload = parsedLink.searchParams.get("start");
+
+    if (!startPayload || !startPayload.startsWith("auth_")) {
+      throw new Error("Некорректная ссылка авторизации.");
+    }
+
+    const challenge = startPayload.slice(5);
+
+    botLink = data.bot_link;
+    authBusy = false;
+
+    authMessage =
+      "Открой Telegram-бота по ссылке ниже и подтверди вход. После подтверждения баланс загрузится автоматически.";
+
+    render();
+
+    const tg = window.Telegram?.WebApp;
+
+    if (tg && typeof tg.openTelegramLink === "function") {
+      tg.openTelegramLink(botLink);
+    }
+
+    pollTelegramLogin(challenge, Number(data.expires_in) || 300);
+  } catch (error) {
+    authBusy = false;
+    authError = true;
+    authMessage = `Не удалось начать вход: ${error.message}`;
+    render();
+  }
+}
+
+function pollTelegramLogin(challenge, expiresIn) {
+  stopLoginPolling();
+
+  const startedAt = Date.now();
+
+  async function check() {
+    const elapsed = (Date.now() - startedAt) / 1000;
+
+    if (elapsed >= expiresIn) {
+      authBusy = false;
+      authError = true;
+      authMessage =
+        "Время входа истекло. Нажми кнопку и запроси новую ссылку.";
+      botLink = "";
+      render();
+      return;
+    }
+
+    try {
+      const data = await apiRequest(
+        `/api/auth/telegram/status?challenge=${encodeURIComponent(challenge)}`
+      );
+
+      if (data.confirmed && data.token) {
+        stopLoginPolling();
+
+        token = data.token;
+        localStorage.setItem(TOKEN_KEY, token);
+
+        authBusy = false;
+        botLink = "";
+
+        authMessage = "Вход подтверждён! Загружаем баланс...";
+        render();
+
+        const loaded = await loadWallet();
+
+        if (loaded) {
+          page = "profile";
+          render();
+        }
+
+        return;
+      }
+
+      authMessage =
+        "Ждём подтверждения в Telegram-боте...";
+      authBusy = true;
+      render();
+    } catch (error) {
+      stopLoginPolling();
+
+      authBusy = false;
+      authError = true;
+
+      if (error.status === 410) {
+        authMessage =
+          "Ссылка входа истекла или уже использована. Запроси новую.";
+      } else {
+        authMessage =
+          `Ошибка проверки входа: ${error.message}`;
+      }
+
+      botLink = "";
+      render();
+      return;
+    }
+
+    loginTimer = setTimeout(check, 2500);
+  }
+
+  loginTimer = setTimeout(check, 1500);
+}
+
+async function logout() {
+  stopLoginPolling();
+
+  if (token) {
+    try {
+      await apiRequest("/api/auth/logout", {
+        method: "POST"
+      });
+    } catch {
+      // Локально завершаем сессию даже при сетевой ошибке.
+    }
+  }
+
+  clearAuth();
+
+  authBusy = false;
+  authError = false;
+  botLink = "";
+  authMessage = "Ты вышел из аккаунта.";
+
+  render();
+}
+
+function authPanel() {
+  return `
+    <article class="product-card" style="margin-bottom:16px">
+      <h3>🔐 Аккаунт VexMart</h3>
+
+      <p class="muted" style="margin-top:10px">
+        ${escapeHTML(authMessage)}
+      </p>
+
+      ${
+        token && balance !== null
+          ? `
+            <p style="margin-top:12px">
+              <strong>${escapeHTML(telegramName)}</strong>
+            </p>
+
+            <button class="primary-button"
+              style="margin-top:12px"
+              onclick="VexMart.refreshBalance()">
+              Обновить баланс
+            </button>
+
+            <button class="primary-button"
+              style="margin-top:8px"
+              onclick="VexMart.logout()">
+              Выйти
+            </button>
+          `
+          : `
+            ${
+              botLink
+                ? `
+                  <a class="primary-button"
+                    style="display:block;text-align:center;text-decoration:none;margin-top:12px"
+                    href="${escapeHTML(botLink)}"
+                    target="_blank"
+                    rel="noopener">
+                    Открыть Telegram-бота
+                  </a>
+                `
+                : ""
+            }
+
+            <button class="primary-button"
+              style="margin-top:12px"
+              onclick="VexMart.connectTelegram()"
+              ${authBusy ? "disabled" : ""}>
+              ${authBusy ? "Ожидание..." : "Войти через Telegram"}
+            </button>
+          `
+      }
+    </article>
+  `;
 }
 
 function productCard(product) {
@@ -43,11 +384,21 @@ function productCard(product) {
       <div class="product-image">
         ${icons[product.id] || "📦"}
       </div>
-      <div class="product-name">${product.name}</div>
-      <div class="product-description">${product.description}</div>
-      <div class="product-price">${money(product.price)}</div>
+
+      <div class="product-name">
+        ${escapeHTML(product.name)}
+      </div>
+
+      <div class="product-description">
+        ${escapeHTML(product.description)}
+      </div>
+
+      <div class="product-price">
+        ${money(product.price)}
+      </div>
+
       <button class="primary-button"
-        onclick="VexMart.addToCart(${product.id})">
+        onclick="VexMart.addToCart(${Number(product.id)})">
         В корзину
       </button>
     </article>
@@ -88,11 +439,18 @@ function homePage() {
   return `
     <section class="section">
       <h2 class="section-title">Добро пожаловать!</h2>
-      <p class="muted">VexMart — твой виртуальный маркетплейс.</p>
+      <p class="muted">
+        VexMart — твой виртуальный маркетплейс.
+      </p>
+    </section>
+
+    <section class="section">
+      ${authPanel()}
     </section>
 
     <section class="section">
       <h2 class="section-title">Популярные товары</h2>
+
       <div class="product-grid">
         ${PRODUCTS.slice(0, 4).map(productCard).join("")}
       </div>
@@ -104,6 +462,7 @@ function catalogPage() {
   return `
     <section class="section">
       <h2 class="section-title">Каталог</h2>
+
       <div class="product-grid">
         ${PRODUCTS.map(productCard).join("")}
       </div>
@@ -113,43 +472,55 @@ function catalogPage() {
 
 function cartPage() {
   const total = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity, 0
+    (sum, item) => sum + item.price * item.quantity,
+    0
   );
 
   return `
     <section class="section">
       <h2 class="section-title">Корзина</h2>
+
       <p class="muted">Баланс: ${money(balance)}</p>
 
-      ${cart.length ? cart.map(item => `
-        <article class="product-card" style="margin-top:12px">
-          <div class="product-name">
-            ${icons[item.id] || "📦"} ${item.name}
-          </div>
-          <div class="product-description">
-            ${item.quantity} шт. × ${money(item.price)}
-          </div>
-          <div class="product-price">
-            ${money(item.price * item.quantity)}
-          </div>
-          <button class="primary-button"
-            onclick="VexMart.removeFromCart(${item.id})">
-            Удалить
-          </button>
-        </article>
-      `).join("") : `
-        <div class="empty-state">Корзина пока пуста</div>
-      `}
+      ${
+        cart.length
+          ? cart.map(item => `
+              <article class="product-card" style="margin-top:12px">
+                <div class="product-name">
+                  ${icons[item.id] || "📦"}
+                  ${escapeHTML(item.name)}
+                </div>
+
+                <div class="product-description">
+                  ${item.quantity} шт. × ${money(item.price)}
+                </div>
+
+                <div class="product-price">
+                  ${money(item.price * item.quantity)}
+                </div>
+
+                <button class="primary-button"
+                  onclick="VexMart.removeFromCart(${Number(item.id)})">
+                  Удалить
+                </button>
+              </article>
+            `).join("")
+          : `
+              <div class="empty-state">
+                Корзина пока пуста
+              </div>
+            `
+      }
 
       <div style="margin-top:20px">
         <h3>Итого: ${money(total)}</h3>
+
         <p class="muted" style="margin:10px 0">
-          ${total > balance ? "Недостаточно средств" : "Средств достаточно"}
+          Серверное оформление покупок пока не подключено.
         </p>
-        <button class="primary-button"
-          onclick="VexMart.checkout()"
-          ${!cart.length || total > balance ? "disabled" : ""}>
-          Оформить покупку
+
+        <button class="primary-button" disabled>
+          Покупки скоро появятся
         </button>
       </div>
     </section>
@@ -157,14 +528,20 @@ function cartPage() {
 }
 
 function profilePage() {
-  const spent = purchases.reduce((sum, item) => sum + item.total, 0);
+  const spent = purchases.reduce(
+    (sum, item) => sum + Number(item.total || 0),
+    0
+  );
 
   return `
     <section class="section">
       <h2 class="section-title">Мой профиль</h2>
 
+      ${authPanel()}
+
       <article class="product-card">
         <p class="muted">Мой баланс</p>
+
         <h2 style="color:var(--green);margin-top:8px">
           ${money(balance)}
         </h2>
@@ -172,6 +549,7 @@ function profilePage() {
 
       <article class="product-card" style="margin-top:12px">
         <h3>Мои покупки</h3>
+
         <p class="muted" style="margin-top:8px">
           Всего покупок: ${purchases.length}
         </p>
@@ -179,6 +557,7 @@ function profilePage() {
 
       <article class="product-card" style="margin-top:12px">
         <h3>Статистика</h3>
+
         <p class="muted" style="margin-top:8px">
           Потрачено: ${money(spent)}
         </p>
@@ -186,13 +565,20 @@ function profilePage() {
 
       <article class="product-card" style="margin-top:12px">
         <h3>История покупок</h3>
-        ${purchases.length ? purchases.slice().reverse().map(item => `
-          <p class="muted" style="margin-top:10px">
-            ${item.date} — ${money(item.total)}
-          </p>
-        `).join("") : `
-          <p class="muted" style="margin-top:8px">Покупок пока нет</p>
-        `}
+
+        ${
+          purchases.length
+            ? purchases.slice().reverse().map(item => `
+                <p class="muted" style="margin-top:10px">
+                  ${escapeHTML(item.date)} — ${money(item.total)}
+                </p>
+              `).join("")
+            : `
+                <p class="muted" style="margin-top:8px">
+                  Покупок пока нет
+                </p>
+              `
+        }
       </article>
     </section>
   `;
@@ -227,7 +613,10 @@ const VexMart = {
     if (existing) {
       existing.quantity++;
     } else {
-      cart.push({ ...product, quantity: 1 });
+      cart.push({
+        ...product,
+        quantity: 1
+      });
     }
 
     render();
@@ -238,34 +627,25 @@ const VexMart = {
     render();
   },
 
-  checkout() {
-    const total = cart.reduce(
-      (sum, item) => sum + item.price * item.quantity, 0
-    );
+  connectTelegram,
 
-    if (!cart.length || total > balance) return;
-
-    balance -= total;
-
-    purchases.push({
-      date: new Date().toLocaleString("ru-RU"),
-      items: cart.map(item => ({
-        name: item.name,
-        quantity: item.quantity,
-        price: item.price
-      })),
-      total
-    });
-
-    save();
-    cart = [];
-    page = "profile";
+  async refreshBalance() {
+    authMessage = "Обновляем баланс...";
     render();
+    await loadWallet();
+  },
 
-    alert(`Покупка оформлена! Остаток: ${money(balance)}`);
-  }
+  logout
 };
 
 window.VexMart = VexMart;
 
+const tg = window.Telegram?.WebApp;
+
+if (tg) {
+  tg.ready();
+  tg.expand();
+}
+
 render();
+checkExistingSession();
