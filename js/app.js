@@ -1,3 +1,4 @@
+
 import { PRODUCTS } from "./data.js";
 
 const app = document.getElementById("app");
@@ -26,6 +27,12 @@ let authError = false;
 let authBusy = false;
 let botLink = "";
 let loginTimer = null;
+
+let storeName = "";
+let storeBusy = false;
+let storeMessage = "";
+let storeError = false;
+let myStore = null;
 
 let token = localStorage.getItem(TOKEN_KEY) || "";
 
@@ -92,6 +99,7 @@ async function apiRequest(path, options = {}) {
 
     error.status = response.status;
     error.code = data.error;
+    error.store = data.store || null;
 
     throw error;
   }
@@ -111,6 +119,9 @@ function clearAuth() {
   balance = null;
   username = "";
   telegramName = "";
+  myStore = null;
+  storeName = "";
+  storeMessage = "";
 
   localStorage.removeItem(TOKEN_KEY);
 }
@@ -378,6 +389,74 @@ function authPanel() {
   `;
 }
 
+function storePanel() {
+  if (!token || balance === null) {
+    return `
+      <article class="product-card" style="margin-top:12px">
+        <h3>🏪 Мой магазин</h3>
+        <p class="muted" style="margin-top:8px">
+          Подключи Telegram, чтобы создать свой магазин.
+        </p>
+      </article>
+    `;
+  }
+
+  if (myStore) {
+    return `
+      <article class="product-card" style="margin-top:12px">
+        <h3>🏪 Мой магазин</h3>
+        <p style="margin-top:10px"><strong>${escapeHTML(myStore.name)}</strong></p>
+        <p class="muted" style="margin-top:6px">
+          Статус: ${escapeHTML(myStore.status || "open")}
+        </p>
+        <p class="muted" style="margin-top:8px">
+          Магазин создан. Следующим этапом добавим управление магазином и товарами.
+        </p>
+      </article>
+    `;
+  }
+
+  return `
+    <article class="product-card" style="margin-top:12px">
+      <h3>🏪 Создать магазин</h3>
+
+      <p class="muted" style="margin-top:8px">
+        Создай свой магазин VexMart. Название — от 1 до 100 символов.
+        На один аккаунт можно создать один магазин.
+      </p>
+
+      <input
+        id="vexmart-store-name"
+        type="text"
+        maxlength="100"
+        placeholder="Название магазина"
+        value="${escapeHTML(storeName)}"
+        style="box-sizing:border-box;width:100%;margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--border,#444);background:var(--card,#171717);color:inherit;font:inherit"
+        oninput="VexMart.setStoreName(this.value)"
+        ${storeBusy ? "disabled" : ""}
+      >
+
+      ${
+        storeMessage
+          ? `
+            <p class="${storeError ? "error" : "muted"}"
+              style="margin-top:10px;color:${storeError ? "var(--red,#e05252)" : "var(--green,#45b36b)"}">
+              ${escapeHTML(storeMessage)}
+            </p>
+          `
+          : ""
+      }
+
+      <button class="primary-button"
+        style="margin-top:12px;width:100%"
+        onclick="VexMart.createStore()"
+        ${storeBusy ? "disabled" : ""}>
+        ${storeBusy ? "Создаём магазин..." : "Создать магазин"}
+      </button>
+    </article>
+  `;
+}
+
 function productCard(product) {
   return `
     <article class="product-card">
@@ -538,6 +617,7 @@ function profilePage() {
       <h2 class="section-title">Мой профиль</h2>
 
       ${authPanel()}
+      ${storePanel()}
 
       <article class="product-card">
         <p class="muted">Мой баланс</p>
@@ -633,6 +713,77 @@ const VexMart = {
     authMessage = "Обновляем баланс...";
     render();
     await loadWallet();
+  },
+
+  setStoreName(value) {
+    storeName = String(value || "").slice(0, 100);
+  },
+
+  async createStore() {
+    if (!token) {
+      storeMessage = "Сначала подключи Telegram.";
+      storeError = true;
+      render();
+      return;
+    }
+
+    const name = storeName.trim();
+
+    if (!name) {
+      storeMessage = "Введи название магазина.";
+      storeError = true;
+      render();
+      return;
+    }
+
+    if (name.length > 100) {
+      storeMessage = "Название не должно быть длиннее 100 символов.";
+      storeError = true;
+      render();
+      return;
+    }
+
+    if (storeBusy) return;
+
+    storeBusy = true;
+    storeMessage = "Отправляем запрос серверу...";
+    storeError = false;
+    render();
+
+    try {
+      const data = await apiRequest("/api/stores", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ name })
+      });
+
+      myStore = data.store || { name };
+      storeName = "";
+      storeMessage = data.message || "Магазин успешно создан!";
+      storeError = false;
+    } catch (error) {
+      if (error.code === "store_already_exists") {
+        myStore = error.store || null;
+        storeMessage = myStore
+          ? `У тебя уже есть магазин «${myStore.name}».`
+          : "У тебя уже есть магазин. Второй создать нельзя.";
+      } else if (error.code === "unauthorized" || error.status === 401) {
+        storeMessage = "Сессия истекла. Подключи Telegram заново.";
+      } else if (error.code === "telegram_user_not_found") {
+        storeMessage = "Аккаунт Telegram не найден в базе. Напиши /start боту и попробуй снова.";
+      } else if (error.code === "too_many_attempts") {
+        storeMessage = "Слишком много попыток. Подожди немного и попробуй снова.";
+      } else {
+        storeMessage = `Не удалось создать магазин: ${error.message}`;
+      }
+
+      storeError = !myStore;
+    } finally {
+      storeBusy = false;
+      render();
+    }
   },
 
   logout
