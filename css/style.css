@@ -1,4 +1,3 @@
-
 :root {
   --bg: #090d12;
   --surface: #111820;
@@ -194,3 +193,14 @@ button {
     padding: 9px;
   }
 }
+
+/* Игровой стиль */
+:root{--bg:#0d0a1f;--surface:#1a1438;--surface-light:#261d52;--border:#43347f;--green:#7dffb2;--muted:#a9a0d0;--gold:#ffd23f}
+.product-card{border-width:2px;box-shadow:0 4px 0 #05030f}
+.balance{color:var(--gold)}
+.primary-button:active:not(:disabled){transform:translateY(2px)}
+.hero{margin-bottom:16px;text-align:center}
+.level{font-size:34px;font-weight:900;color:var(--gold)}
+.xp{height:14px;margin:10px 0;background:#05030f;border-radius:7px;overflow:hidden}
+.xp i{display:block;height:100%;background:var(--green)}
+.hero .primary-button{width:100%;margin-top:12px}
