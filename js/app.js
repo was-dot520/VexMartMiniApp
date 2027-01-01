@@ -1,7 +1,7 @@
 const API = "https://vexmartbot.onrender.com", KEY = "vexmart-auth-token";
 const app = document.getElementById("app");
 let token = localStorage.getItem(KEY) || "", wallet = null, page = "catalog";
-let stores = null, store = null, products = [], orders = null;
+let stores = null, store = null, products = [], orders = null, shop = null, all = null, more = null, cat = 0;
 let message = "", link = "", busy = false;
 const cart = new Map();
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -23,7 +23,7 @@ async function act(job) {
 async function loadWallet() {
   if (!token) return;
   try { const j = await api("/api/wallet"); wallet = { ...j.user, balance: j.wallet.balance }; }
-  catch (e) { if (e.status === 401) { token = ""; wallet = null; localStorage.removeItem(KEY); } }
+  catch (e) { if (e.status === 401) { token = ""; wallet = null; shop = null; orders = null; more = null; localStorage.removeItem(KEY); } }
 }
 const btn = (text, call, off) => `<button class="primary-button" onclick="VexMart.${call}" ${off || busy ? "disabled" : ""}>${text}</button>`;
 const card = html => `<article class="product-card" style="margin-bottom:12px">${html}</article>`;
@@ -31,11 +31,28 @@ const input = (id, hint) => `<input id="${id}" placeholder="${hint}" style="widt
 const needLogin = () => card(`<p>Войдите, чтобы продолжить.</p>${link ? `<p><a style="color:var(--green)" href="${esc(link)}" target="_blank">Открыть бота и подтвердить</a></p>` : ""}${btn("Войти через Telegram", "login()")}`);
 
 const STATUS = { queued: "ждёт открытия магазина", pending: "ждёт продавца", accepted: "принят", delivered: "доставлен", completed: "получен", done: "получен", cancelled: "отменён", rejected: "отклонён" };
+const item = p => card(`<div class="product-image">🎁</div><b>${esc(p.name)}</b><p class="muted">${esc(p.description)}</p><p class="price">${Number(p.price)} VXC</p>${btn("В корзину", `add(${Number(p.id)})`)}${token ? btn(more?.favorites.includes(p.id) ? "❤️" : "🤍", `extra('favorite',${Number(p.id)})`) + btn("⭐ Оценить", `rate(${Number(p.id)})`) : ""}`);
+const grid = list => list.length ? `<div class="product-grid">${list.map(item).join("")}</div>` : `<p class="muted">Здесь пока пусто.</p>`;
 const pages = {
+  all() {
+    const title = btn("⬅️ Магазины", "go('catalog')") + `<h2 class="section-title">Все товары</h2>`;
+    if (!all) return title + btn("Загрузить", "go('all')");
+    return title + `<input class="search" placeholder="🔎 Найти товар" aria-label="Найти товар" oninput="VexMart.find(this.value)">` +
+      `<select class="search" aria-label="Категория" onchange="VexMart.category(this.value)"><option value="0">Все категории</option>${all.categories.map(c => `<option value="${Number(c.id)}" ${c.id === cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>` +
+      grid(all.products.filter(p => !cat || p.category_id === cat));
+  },
+  more() {
+    if (!token) return `<h2 class="section-title">Ещё</h2>` + needLogin();
+    if (!more || !all) return btn("Загрузить", "go('more')");
+    return `<h2 class="section-title">❤️ Избранное</h2>${grid(all.products.filter(p => more.favorites.includes(p.id)))}<h2 class="section-title">📋 Задания</h2>` +
+      (more.tasks.map(t => card(`<b>${esc(t.task)}</b><p class="price">${Number(t.reward)} VXC</p>${t.completed ? "✅ Получено" : btn("Получить награду", `extra('claim',${Number(t.id)})`)}`)).join("") || `<p class="muted">Откройте «Задания» в боте, и они появятся здесь.</p>`) +
+      `<h2 class="section-title">🏆 Достижения</h2>` + more.achievements.map(a => card(`<b>${a.earned ? esc(a.icon || "🏆") : "🔒"} ${esc(a.name)}</b><p class="muted">${esc(a.description)}</p>`)).join("") +
+      `<h2 class="section-title">📊 Лидеры по XP</h2>` + card(more.leaders.map((l, i) => `<p>${i + 1}. ${esc(l.name)}: ${Number(l.xp)}</p>`).join(""));
+  },
   catalog() {
     if (store) return btn("⬅️ Магазины", "back()") + `<h2 class="section-title">${esc(store.name)}</h2>` +
-      (products.map(p => card(`<b>${esc(p.name)}</b><p class="muted">${esc(p.description)}</p><p>${Number(p.price)} VXC</p>${btn("В корзину", `add(${Number(p.id)})`)}`)).join("") || `<p class="muted">Товаров пока нет.</p>`);
-    return `<h2 class="section-title">Магазины</h2>` + (stores ? stores.map(s => card(`<b>${esc(s.name)}</b><p class="muted">${esc(s.description)}</p>${btn(s.status === "closed" ? "Смотреть (закрыт)" : "Открыть", `open(${Number(s.id)})`)}`)).join("") : btn("Загрузить магазины", "go('catalog')"));
+      grid(products);
+    return btn("🗂 Все товары и категории", "go('all')") + `<h2 class="section-title">Магазины</h2><input class="search" placeholder="🔎 Найти магазин" aria-label="Найти магазин" oninput="VexMart.find(this.value)">` + (stores ? stores.map(s => card(`<b>🏪 ${esc(s.name)}</b><p class="muted">${esc(s.description)}</p>${btn(s.status === "closed" ? "Смотреть (закрыт)" : "Открыть", `open(${Number(s.id)})`)}`)).join("") : btn("Загрузить магазины", "go('catalog')"));
   },
   cart() {
     const items = [...cart.values()], total = items.reduce((a, i) => a + i.price * i.qty, 0);
@@ -46,16 +63,26 @@ const pages = {
     if (!token) return `<h2 class="section-title">Заказы</h2>` + needLogin();
     return `<h2 class="section-title">Мои заказы</h2>` + ((orders || []).map(o => card(`<b>Заказ #${Number(o.id)}</b><p class="muted">${esc(STATUS[o.status] || o.status)}, ${Number(o.total_price)} VXC</p>${["pending", "queued"].includes(o.status) ? btn("Отменить", `order(${Number(o.id)},'cancel')`) : ""}${o.status === "delivered" ? btn("Подтвердить получение", `order(${Number(o.id)},'confirm')`) : ""}`)).join("") || `<p class="muted">Заказов пока нет.</p>`);
   },
+  seller() {
+    const title = `<h2 class="section-title">Мой магазин</h2>`;
+    if (!token) return title + needLogin();
+    if (!shop) return title + btn("Загрузить", "go('seller')");
+    if (!shop.store) return title + card(`<p>Магазина пока нет.</p>${input("shop", "Название")}${btn("Создать", "create()")}`);
+    return title + card(`<b>${esc(shop.store.name)}</b><p class="muted">${shop.store.open ? "Открыт" : "Закрыт"}</p>${btn(shop.store.open ? "🔴 Закрыть" : "🟢 Открыть", "seller('toggle')")}`) +
+      shop.orders.filter(o => ["queued", "pending", "accepted", "delivered"].includes(o.status)).map(o => card(`<b>Заказ #${Number(o.id)}</b><p class="muted">${esc(STATUS[o.status])}, ${Number(o.total_price)} VXC</p>${o.status === "pending" ? btn("Принять", `seller('accept',${Number(o.id)})`) + " " + btn("Отклонить", `seller('reject',${Number(o.id)})`) : ""}${o.status === "accepted" ? btn("Доставлен", `seller('deliver',${Number(o.id)})`) : ""}`)).join("") +
+      card(`<h3>Новый товар</h3>${input("pname", "Название")}${input("pdesc", "Описание")}${input("pprice", "Цена в VXC")}${btn("Добавить", "addProduct()")}`) +
+      shop.products.map(p => card(`<b>${esc(p.name)}</b><p>${Number(p.price)} VXC</p>${btn("Удалить", `seller('delete',${Number(p.id)})`)}`)).join("");
+  },
   profile() {
     if (!wallet) return `<h2 class="section-title">Профиль</h2>` + needLogin();
     return `<h2 class="section-title">${esc(wallet.first_name || wallet.username)}</h2>` +
       card(`<h3>💸 Перевести VXC</h3>${input("to", "@username или Telegram ID")}${input("sum", "Сумма")}${btn("Перевести", "send()")}`) +
-      card(`<h3>🏪 Создать магазин</h3>${input("shop", "Название")}${btn("Создать", "create()")}`) + btn("Выйти", "logout()");
+      btn("Выйти", "logout()");
   }
 };
 function render() {
-  const nav = [["catalog", "▦ Каталог"], ["cart", `🛒 Корзина ${cart.size || ""}`], ["orders", "📦 Заказы"], ["profile", "● Профиль"]];
-  app.innerHTML = `<header class="header"><div class="logo">VEXMART</div><div class="balance">◆ ${wallet ? Number(wallet.balance) : "—"} VXC</div></header>
+  const nav = [["catalog", "▦ Каталог"], ["cart", `🛒 Корзина ${cart.size || ""}`], ["orders", "📦 Заказы"], ["seller", "🏪 Продажи"], ["more", "🎯 Ещё"], ["profile", "● Профиль"]];
+  app.innerHTML = `<header class="header"><div class="logo">VEXMART <span class="beta">бета</span></div><div class="balance">◆ ${wallet ? Number(wallet.balance) : "—"} VXC</div></header>
     <section class="section">${message ? `<p role="status">${esc(message)}</p>` : ""}${pages[page]()}</section>
     <nav class="bottom-nav">${nav.map(([id, name]) => `<button class="nav-button ${page === id ? "active" : ""}" onclick="VexMart.go('${id}')">${name}</button>`).join("")}</nav>`;
 }
@@ -65,11 +92,29 @@ window.VexMart = {
   go(next) {
     page = next; message = ""; render();
     if (next === "catalog" && !store) act(async () => { stores = (await api("/api/stores")).stores; });
+    if (next === "seller" && token) act(async () => { shop = await api("/api/seller"); });
+    if (next === "all" || next === "more") act(async () => { all = await api("/api/catalog"); if (token) more = await api("/api/more"); });
     if (next === "orders" && token) act(async () => { orders = (await api("/api/orders")).orders; });
   },
+  seller(action, id) {
+    if (action === "delete" && !confirm("Удалить товар?")) return;
+    act(async () => { await api("/api/seller", { action, id }); shop = await api("/api/seller"); });
+  },
+  addProduct() {
+    const body = { action: "add", name: val("pname"), description: val("pdesc"), price: Number(val("pprice")) };
+    if (!body.name || !Number.isInteger(body.price) || body.price < 1) { message = "Укажите название и целую цену."; return render(); }
+    act(async () => { await api("/api/seller", body); shop = await api("/api/seller"); message = "Товар добавлен."; });
+  },
   open: id => act(async () => { const j = await api(`/api/stores/${id}/products`); store = j.store; products = j.products; }),
+  category(value) { cat = Number(value); render(); },
+  extra: (action, id, rating) => act(async () => { await api("/api/more", { action, id, rating }); more = await api("/api/more"); await loadWallet(); message = "Готово."; }),
+  rate(id) { const n = Number(prompt("Оценка от 1 до 5")); if (n >= 1 && n <= 5) VexMart.extra("rate", id, Math.round(n)); },
+  find(text) {
+    const q = text.trim().toLowerCase();
+    app.querySelectorAll(".section > article, .product-grid > article").forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
+  },
   back() { store = null; VexMart.go("catalog"); },
-  add(id) { const p = products.find(x => x.id === id), item = cart.get(id) || { ...p, qty: 0 }; item.qty++; cart.set(id, item); message = `Добавлено: ${p.name}`; render(); },
+  add(id) { const p = [...products, ...(all?.products || [])].find(x => x.id === id), item = cart.get(id) || { ...p, qty: 0 }; item.qty++; cart.set(id, item); message = `Добавлено: ${p.name}`; render(); },
   remove(id) { cart.delete(id); render(); },
   buy: () => act(async () => {
     await api("/api/checkout", { items: [...cart.values()].map(i => ({ product_id: i.id, quantity: i.qty })) });
@@ -82,7 +127,7 @@ window.VexMart = {
     if (!confirm(`Перевести ${amount} VXC пользователю ${to}?`)) return;
     act(async () => { await api("/api/transfer", { to, amount }); await loadWallet(); message = "Перевод выполнен."; });
   },
-  create() { const name = val("shop"); if (name) act(async () => { await api("/api/stores", { name }); stores = null; message = "Магазин создан."; }); },
+  create() { const name = val("shop"); if (name) act(async () => { await api("/api/stores", { name }); stores = null; shop = await api("/api/seller"); message = "Магазин создан."; }); },
   login: () => act(async () => {
     const j = await api("/api/auth/telegram/start", null, "POST");
     link = j.bot_link;
