@@ -212,3 +212,5 @@ button {
 .price{margin:8px 0;color:var(--gold);font-weight:900}
 .product-grid .primary-button{width:100%}
 .nav-button{flex:1;min-width:0;font-size:11px}
+
+.product-card .primary-button{margin:4px 4px 0 0}
