@@ -1,7 +1,7 @@
 const API = "https://vexmartbot.onrender.com", KEY = "vexmart-auth-token";
 const app = document.getElementById("app");
 let token = localStorage.getItem(KEY) || "", wallet = null, page = "catalog";
-let stores = null, store = null, products = [], orders = null, shop = null, all = null, more = null, cat = 0;
+let stores = null, store = null, products = [], orders = null, shop = null, all = null, more = null, cat = 0, inbox = null, admin = null, draft = null, info = "";
 let message = "", link = "", busy = false;
 const cart = new Map();
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -31,9 +31,14 @@ const input = (id, hint) => `<input id="${id}" placeholder="${hint}" style="widt
 const needLogin = () => card(`<p>Войдите, чтобы продолжить.</p>${link ? `<p><a style="color:var(--green)" href="${esc(link)}" target="_blank">Открыть бота и подтвердить</a></p>` : ""}${btn("Войти через Telegram", "login()")}`);
 
 const STATUS = { queued: "ждёт открытия магазина", pending: "ждёт продавца", accepted: "принят", delivered: "доставлен", completed: "получен", done: "получен", cancelled: "отменён", rejected: "отклонён" };
-const item = p => card(`<div class="product-image">🎁</div><b>${esc(p.name)}</b><p class="muted">${esc(p.description)}</p><p class="price">${Number(p.price)} VXC</p>${btn("В корзину", `add(${Number(p.id)})`)}${token ? btn(more?.favorites.includes(p.id) ? "❤️" : "🤍", `extra('favorite',${Number(p.id)})`) + btn("⭐ Оценить", `rate(${Number(p.id)})`) : ""}`);
+const item = p => card(`<div class="product-image">🎁</div><b>${esc(p.name)}</b><p class="muted">${esc(p.description)}</p><p class="price">${Number(p.price)} VXC</p>${btn("В корзину", `add(${Number(p.id)})`)}${token ? btn(more?.favorites.includes(p.id) ? "❤️" : "🤍", `extra('favorite',${Number(p.id)})`) + btn("⭐ Оценить", `rate(${Number(p.id)})`) : ""}${token ? btn("💬 Спросить", `write('ask',${Number(p.id)})`) + btn("✍️ Отзыв", `write('review',${Number(p.id)})`) : ""}${btn("📖 Отзывы", `read('reviews',${Number(p.id)})`)}`);
 const grid = list => list.length ? `<div class="product-grid">${list.map(item).join("")}</div>` : `<p class="muted">Здесь пока пусто.</p>`;
 const pages = {
+  info: () => btn("⬅️ Назад", "go('catalog')") + card(`<p style="white-space:pre-wrap">${esc(info)}</p>`),
+  write: () => `<h2 class="section-title">${esc(draft.title)}</h2>${input("text", "Ваш текст")}${btn("Отправить", "sendText()")}${btn("Отмена", "go('catalog')")}`,
+  inbox: () => `<h2 class="section-title">💬 Вопросы</h2>` + ((inbox?.questions || []).map(q => card(`<b>${esc(q.question)}</b><p class="muted">${esc(q.answer || "Ждёт ответа")}</p>${q.can_answer ? btn("Ответить", `write('answer',${Number(q.id)})`) : ""}`)).join("") || `<p class="muted">Вопросов пока нет.</p>`),
+  admin: () => !admin ? `<p class="muted">Нет данных.</p>` : `<h2 class="section-title">🛠 Админка</h2>` + card(`<p>Пользователи: ${admin.counts.users}<br>Магазины: ${admin.counts.stores}<br>Товары: ${admin.counts.products}<br>Заказы: ${admin.counts.orders}</p>`) +
+    (admin.super ? card(`<h3>💰 Разовая зарплата</h3>${input("who", "Telegram ID админа")}${input("pay", "Сумма")}${btn("Выдать", "salary()")}`) + card(`<h3>История</h3>${admin.payments.map(p => `<p>${Number(p.recipient_id)}: ${Number(p.amount)} VXC</p>`).join("")}`) : ""),
   all() {
     const title = btn("⬅️ Магазины", "go('catalog')") + `<h2 class="section-title">Все товары</h2>`;
     if (!all) return title + btn("Загрузить", "go('all')");
@@ -61,7 +66,7 @@ const pages = {
   },
   orders() {
     if (!token) return `<h2 class="section-title">Заказы</h2>` + needLogin();
-    return `<h2 class="section-title">Мои заказы</h2>` + ((orders || []).map(o => card(`<b>Заказ #${Number(o.id)}</b><p class="muted">${esc(STATUS[o.status] || o.status)}, ${Number(o.total_price)} VXC</p>${["pending", "queued"].includes(o.status) ? btn("Отменить", `order(${Number(o.id)},'cancel')`) : ""}${o.status === "delivered" ? btn("Подтвердить получение", `order(${Number(o.id)},'confirm')`) : ""}`)).join("") || `<p class="muted">Заказов пока нет.</p>`);
+    return `<h2 class="section-title">Мои заказы</h2>` + ((orders || []).map(o => card(`<b>Заказ #${Number(o.id)}</b><p class="muted">${esc(STATUS[o.status] || o.status)}, ${Number(o.total_price)} VXC</p>${["pending", "queued"].includes(o.status) ? btn("Отменить", `order(${Number(o.id)},'cancel')`) : ""}${o.status === "delivered" ? btn("Подтвердить получение", `order(${Number(o.id)},'confirm')`) : ""}${btn("🧾 Чек", `read('receipt',${Number(o.id)})`)}${["completed", "done"].includes(o.status) ? btn("🔁 Повторить", `repeat(${Number(o.id)})`) : ""}`)).join("") || `<p class="muted">Заказов пока нет.</p>`);
   },
   seller() {
     const title = `<h2 class="section-title">Мой магазин</h2>`;
@@ -77,7 +82,7 @@ const pages = {
     if (!wallet) return `<h2 class="section-title">Профиль</h2>` + needLogin();
     return `<h2 class="section-title">${esc(wallet.first_name || wallet.username)}</h2>` +
       card(`<h3>💸 Перевести VXC</h3>${input("to", "@username или Telegram ID")}${input("sum", "Сумма")}${btn("Перевести", "send()")}`) +
-      btn("Выйти", "logout()");
+      btn("💬 Вопросы", "go('inbox')") + btn("🛠 Админка", "go('admin')") + btn("Выйти", "logout()");
   }
 };
 function render() {
@@ -94,6 +99,8 @@ window.VexMart = {
     if (next === "catalog" && !store) act(async () => { stores = (await api("/api/stores")).stores; });
     if (next === "seller" && token) act(async () => { shop = await api("/api/seller"); });
     if (next === "all" || next === "more") act(async () => { all = await api("/api/catalog"); if (token) more = await api("/api/more"); });
+    if (next === "inbox") act(async () => { inbox = await api("/api/inbox"); });
+    if (next === "admin") act(async () => { admin = null; admin = await api("/api/admin"); });
     if (next === "orders" && token) act(async () => { orders = (await api("/api/orders")).orders; });
   },
   seller(action, id) {
@@ -109,6 +116,17 @@ window.VexMart = {
   category(value) { cat = Number(value); render(); },
   extra: (action, id, rating) => act(async () => { await api("/api/more", { action, id, rating }); more = await api("/api/more"); await loadWallet(); message = "Готово."; }),
   rate(id) { const n = Number(prompt("Оценка от 1 до 5")); if (n >= 1 && n <= 5) VexMart.extra("rate", id, Math.round(n)); },
+  write(action, id) { draft = { action, id, title: { ask: "Вопрос продавцу", answer: "Ответ", review: "Отзыв" }[action] }; page = "write"; message = ""; render(); },
+  sendText() {
+    const text = val("text");
+    if (text) act(async () => { await api("/api/do", { ...draft, text }); page = "catalog"; message = "Отправлено."; });
+  },
+  read: (action, id) => act(async () => { info = (await api("/api/do", { action, id })).text; page = "info"; }),
+  repeat: id => act(async () => { for (const i of (await api("/api/do", { action: "repeat", id })).items) cart.set(i.id, i); page = "cart"; }),
+  salary() {
+    const to = Number(val("who")), amount = Number(val("pay"));
+    if (to && amount > 0 && confirm(`Выдать ${amount} VXC админу ${to}?`)) act(async () => { await api("/api/admin", { to, amount }); admin = await api("/api/admin"); await loadWallet(); message = "Зарплата выдана."; });
+  },
   find(text) {
     const q = text.trim().toLowerCase();
     app.querySelectorAll(".section > article, .product-grid > article").forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
@@ -149,4 +167,13 @@ window.VexMart = {
 window.Telegram?.WebApp?.ready();
 window.Telegram?.WebApp?.expand();
 VexMart.go("catalog");
-loadWallet().then(render);
+async function autoLogin() {
+  const initData = window.Telegram?.WebApp?.initData;
+  if (initData) try {
+    token = (await api("/api/auth/webapp", { init_data: initData })).token;
+    localStorage.setItem(KEY, token);
+  } catch (e) { console.warn(e.message); }
+  await loadWallet();
+  render();
+}
+autoLogin();
