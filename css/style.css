@@ -1,3 +1,4 @@
+
 :root {
   --bg: #090d12;
   --surface: #111820;
@@ -204,3 +205,10 @@ button {
 .xp{height:14px;margin:10px 0;background:#05030f;border-radius:7px;overflow:hidden}
 .xp i{display:block;height:100%;background:var(--green)}
 .hero .primary-button{width:100%;margin-top:12px}
+
+/* Бета */
+.beta{padding:2px 6px;font-size:11px;vertical-align:middle;color:#0d0a1f;background:var(--gold);border-radius:6px;letter-spacing:0}
+.search{width:100%;padding:12px;margin-bottom:12px;color:var(--text);background:var(--surface);border:2px solid var(--border);border-radius:12px}
+.price{margin:8px 0;color:var(--gold);font-weight:900}
+.product-grid .primary-button{width:100%}
+.nav-button{flex:1;min-width:0;font-size:11px}
