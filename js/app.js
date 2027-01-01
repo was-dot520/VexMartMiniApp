@@ -1,802 +1,107 @@
-
-import { PRODUCTS } from "./data.js";
-
+const API = "https://vexmartbot.onrender.com", KEY = "vexmart-auth-token";
 const app = document.getElementById("app");
+let token = localStorage.getItem(KEY) || "", wallet = null, page = "catalog";
+let stores = null, store = null, products = [], orders = null;
+let message = "", link = "", busy = false;
+const cart = new Map();
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-const API_BASE = "https://vexmartbot.onrender.com";
-const TOKEN_KEY = "vexmart-auth-token";
-
-const icons = {
-  1: "🪨",
-  2: "🍃",
-  3: "🪄",
-  4: "🫙"
-};
-
-let balance = null;
-let currency = "VXC";
-let username = "";
-let telegramName = "";
-
-let cart = [];
-let page = "home";
-let purchases = [];
-
-let authMessage = "Подключи Telegram, чтобы загрузить свой настоящий баланс.";
-let authError = false;
-let authBusy = false;
-let botLink = "";
-let loginTimer = null;
-
-let storeName = "";
-let storeBusy = false;
-let storeMessage = "";
-let storeError = false;
-let myStore = null;
-
-let token = localStorage.getItem(TOKEN_KEY) || "";
-
-try {
-  const saved = JSON.parse(
-    localStorage.getItem("vexmart-purchases") || "[]"
-  );
-  purchases = Array.isArray(saved) ? saved : [];
-} catch {
-  purchases = [];
+async function api(path, body, method = body ? "POST" : "GET") {
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  if (body) headers["Content-Type"] = "application/json";
+  const r = await fetch(API + path, { method, headers, body: body && JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok || !j.ok) throw Object.assign(new Error(j.message || j.error || r.status), { status: r.status });
+  return j;
 }
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[char]);
+async function act(job) {
+  if (busy) return;
+  busy = true; message = ""; render();
+  try { await job(); } catch (e) { message = `Не получилось: ${e.message}`; }
+  busy = false; render();
 }
-
-function money(value) {
-  if (value === null || value === undefined) {
-    return "— VXC";
-  }
-
-  return `${Number(value).toLocaleString("ru-RU")} ${currency}`;
-}
-
-function save() {
-  localStorage.setItem(
-    "vexmart-purchases",
-    JSON.stringify(purchases)
-  );
-}
-
-async function apiRequest(path, options = {}) {
-  const headers = {
-    ...(options.headers || {})
-  };
-
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers
-  });
-
-  let data;
-
-  try {
-    data = await response.json();
-  } catch {
-    throw new Error("Сервер вернул некорректный ответ.");
-  }
-
-  if (!response.ok || data.ok === false) {
-    const error = new Error(
-      data.message || data.error || `Ошибка ${response.status}`
-    );
-
-    error.status = response.status;
-    error.code = data.error;
-    error.store = data.store || null;
-
-    throw error;
-  }
-
-  return data;
-}
-
-function stopLoginPolling() {
-  if (loginTimer) {
-    clearTimeout(loginTimer);
-    loginTimer = null;
-  }
-}
-
-function clearAuth() {
-  token = "";
-  balance = null;
-  username = "";
-  telegramName = "";
-  myStore = null;
-  storeName = "";
-  storeMessage = "";
-
-  localStorage.removeItem(TOKEN_KEY);
-}
-
 async function loadWallet() {
-  if (!token) return false;
-
-  try {
-    const data = await apiRequest("/api/wallet");
-
-    balance = Number(data.wallet.balance);
-    currency = data.wallet.currency || "VXC";
-
-    telegramName =
-      data.user.first_name ||
-      data.user.username ||
-      "Пользователь Telegram";
-
-    username = data.user.username || "";
-
-    authMessage = "Telegram подключён. Баланс загружен с сервера.";
-    authError = false;
-
-    render();
-    return true;
-  } catch (error) {
-    if (error.status === 401 || error.status === 409) {
-      clearAuth();
-
-      authMessage =
-        "Сессия недействительна. Подключи Telegram заново.";
-    } else {
-      authMessage =
-        `Не удалось загрузить баланс: ${error.message}`;
-    }
-
-    authError = true;
-    render();
-    return false;
-  }
+  if (!token) return;
+  try { const j = await api("/api/wallet"); wallet = { ...j.user, balance: j.wallet.balance }; }
+  catch (e) { if (e.status === 401) { token = ""; wallet = null; localStorage.removeItem(KEY); } }
 }
-
-async function checkExistingSession() {
-  if (!token) {
-    render();
-    return;
-  }
-
-  authMessage = "Проверяем авторизацию...";
-  render();
-
-  try {
-    await apiRequest("/api/auth/me");
-    await loadWallet();
-  } catch {
-    clearAuth();
-    authMessage = "Нужно снова подключить Telegram.";
-    authError = true;
-    render();
-  }
-}
-
-async function connectTelegram() {
-  if (authBusy) return;
-
-  authBusy = true;
-  authError = false;
-  botLink = "";
-  authMessage = "Создаём ссылку для входа...";
-  render();
-
-  stopLoginPolling();
-
-  try {
-    const data = await apiRequest(
-      "/api/auth/telegram/start",
-      { method: "POST" }
-    );
-
-    if (!data.bot_link) {
-      throw new Error("Сервер не вернул ссылку Telegram.");
-    }
-
-    const parsedLink = new URL(data.bot_link);
-    const startPayload = parsedLink.searchParams.get("start");
-
-    if (!startPayload || !startPayload.startsWith("auth_")) {
-      throw new Error("Некорректная ссылка авторизации.");
-    }
-
-    const challenge = startPayload.slice(5);
-
-    botLink = data.bot_link;
-    authBusy = false;
-
-    authMessage =
-      "Открой Telegram-бота по ссылке ниже и подтверди вход. После подтверждения баланс загрузится автоматически.";
-
-    render();
-
-    const tg = window.Telegram?.WebApp;
-
-    if (tg && typeof tg.openTelegramLink === "function") {
-      tg.openTelegramLink(botLink);
-    }
-
-    pollTelegramLogin(challenge, Number(data.expires_in) || 300);
-  } catch (error) {
-    authBusy = false;
-    authError = true;
-    authMessage = `Не удалось начать вход: ${error.message}`;
-    render();
-  }
-}
-
-function pollTelegramLogin(challenge, expiresIn) {
-  stopLoginPolling();
-
-  const startedAt = Date.now();
-
-  async function check() {
-    const elapsed = (Date.now() - startedAt) / 1000;
-
-    if (elapsed >= expiresIn) {
-      authBusy = false;
-      authError = true;
-      authMessage =
-        "Время входа истекло. Нажми кнопку и запроси новую ссылку.";
-      botLink = "";
-      render();
-      return;
-    }
-
-    try {
-      const data = await apiRequest(
-        `/api/auth/telegram/status?challenge=${encodeURIComponent(challenge)}`
-      );
-
-      if (data.confirmed && data.token) {
-        stopLoginPolling();
-
-        token = data.token;
-        localStorage.setItem(TOKEN_KEY, token);
-
-        authBusy = false;
-        botLink = "";
-
-        authMessage = "Вход подтверждён! Загружаем баланс...";
-        render();
-
-        const loaded = await loadWallet();
-
-        if (loaded) {
-          page = "profile";
-          render();
-        }
-
-        return;
-      }
-
-      authMessage =
-        "Ждём подтверждения в Telegram-боте...";
-      authBusy = true;
-      render();
-    } catch (error) {
-      stopLoginPolling();
-
-      authBusy = false;
-      authError = true;
-
-      if (error.status === 410) {
-        authMessage =
-          "Ссылка входа истекла или уже использована. Запроси новую.";
-      } else {
-        authMessage =
-          `Ошибка проверки входа: ${error.message}`;
-      }
-
-      botLink = "";
-      render();
-      return;
-    }
-
-    loginTimer = setTimeout(check, 2500);
-  }
-
-  loginTimer = setTimeout(check, 1500);
-}
-
-async function logout() {
-  stopLoginPolling();
-
-  if (token) {
-    try {
-      await apiRequest("/api/auth/logout", {
-        method: "POST"
-      });
-    } catch {
-      // Локально завершаем сессию даже при сетевой ошибке.
-    }
-  }
-
-  clearAuth();
-
-  authBusy = false;
-  authError = false;
-  botLink = "";
-  authMessage = "Ты вышел из аккаунта.";
-
-  render();
-}
-
-function authPanel() {
-  return `
-    <article class="product-card" style="margin-bottom:16px">
-      <h3>🔐 Аккаунт VexMart</h3>
-
-      <p class="muted" style="margin-top:10px">
-        ${escapeHTML(authMessage)}
-      </p>
-
-      ${
-        token && balance !== null
-          ? `
-            <p style="margin-top:12px">
-              <strong>${escapeHTML(telegramName)}</strong>
-            </p>
-
-            <button class="primary-button"
-              style="margin-top:12px"
-              onclick="VexMart.refreshBalance()">
-              Обновить баланс
-            </button>
-
-            <button class="primary-button"
-              style="margin-top:8px"
-              onclick="VexMart.logout()">
-              Выйти
-            </button>
-          `
-          : `
-            ${
-              botLink
-                ? `
-                  <a class="primary-button"
-                    style="display:block;text-align:center;text-decoration:none;margin-top:12px"
-                    href="${escapeHTML(botLink)}"
-                    target="_blank"
-                    rel="noopener">
-                    Открыть Telegram-бота
-                  </a>
-                `
-                : ""
-            }
-
-            <button class="primary-button"
-              style="margin-top:12px"
-              onclick="VexMart.connectTelegram()"
-              ${authBusy ? "disabled" : ""}>
-              ${authBusy ? "Ожидание..." : "Войти через Telegram"}
-            </button>
-          `
-      }
-    </article>
-  `;
-}
-
-function storePanel() {
-  if (!token || balance === null) {
-    return `
-      <article class="product-card" style="margin-top:12px">
-        <h3>🏪 Мой магазин</h3>
-        <p class="muted" style="margin-top:8px">
-          Подключи Telegram, чтобы создать свой магазин.
-        </p>
-      </article>
-    `;
-  }
-
-  if (myStore) {
-    return `
-      <article class="product-card" style="margin-top:12px">
-        <h3>🏪 Мой магазин</h3>
-        <p style="margin-top:10px"><strong>${escapeHTML(myStore.name)}</strong></p>
-        <p class="muted" style="margin-top:6px">
-          Статус: ${escapeHTML(myStore.status || "open")}
-        </p>
-        <p class="muted" style="margin-top:8px">
-          Магазин создан. Следующим этапом добавим управление магазином и товарами.
-        </p>
-      </article>
-    `;
-  }
-
-  return `
-    <article class="product-card" style="margin-top:12px">
-      <h3>🏪 Создать магазин</h3>
-
-      <p class="muted" style="margin-top:8px">
-        Создай свой магазин VexMart. Название — от 1 до 100 символов.
-        На один аккаунт можно создать один магазин.
-      </p>
-
-      <input
-        id="vexmart-store-name"
-        type="text"
-        maxlength="100"
-        placeholder="Название магазина"
-        value="${escapeHTML(storeName)}"
-        style="box-sizing:border-box;width:100%;margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--border,#444);background:var(--card,#171717);color:inherit;font:inherit"
-        oninput="VexMart.setStoreName(this.value)"
-        ${storeBusy ? "disabled" : ""}
-      >
-
-      ${
-        storeMessage
-          ? `
-            <p class="${storeError ? "error" : "muted"}"
-              style="margin-top:10px;color:${storeError ? "var(--red,#e05252)" : "var(--green,#45b36b)"}">
-              ${escapeHTML(storeMessage)}
-            </p>
-          `
-          : ""
-      }
-
-      <button class="primary-button"
-        style="margin-top:12px;width:100%"
-        onclick="VexMart.createStore()"
-        ${storeBusy ? "disabled" : ""}>
-        ${storeBusy ? "Создаём магазин..." : "Создать магазин"}
-      </button>
-    </article>
-  `;
-}
-
-function productCard(product) {
-  return `
-    <article class="product-card">
-      <div class="product-image">
-        ${icons[product.id] || "📦"}
-      </div>
-
-      <div class="product-name">
-        ${escapeHTML(product.name)}
-      </div>
-
-      <div class="product-description">
-        ${escapeHTML(product.description)}
-      </div>
-
-      <div class="product-price">
-        ${money(product.price)}
-      </div>
-
-      <button class="primary-button"
-        onclick="VexMart.addToCart(${Number(product.id)})">
-        В корзину
-      </button>
-    </article>
-  `;
-}
-
-function header() {
-  return `
-    <header class="header">
-      <div class="logo">VEXMART</div>
-      <div class="balance">◆ ${money(balance)}</div>
-    </header>
-  `;
-}
-
-function navigation() {
-  const items = [
-    ["home", "⌂", "Главная"],
-    ["catalog", "▦", "Каталог"],
-    ["cart", "🛒", "Корзина"],
-    ["profile", "●", "Профиль"]
-  ];
-
-  return `
-    <nav class="bottom-nav">
-      ${items.map(([id, icon, name]) => `
-        <button class="nav-button ${page === id ? "active" : ""}"
-          onclick="VexMart.navigate('${id}')">
-          <div>${icon}</div>
-          ${name}
-        </button>
-      `).join("")}
-    </nav>
-  `;
-}
-
-function homePage() {
-  return `
-    <section class="section">
-      <h2 class="section-title">Добро пожаловать!</h2>
-      <p class="muted">
-        VexMart — твой виртуальный маркетплейс.
-      </p>
-    </section>
-
-    <section class="section">
-      ${authPanel()}
-    </section>
-
-    <section class="section">
-      <h2 class="section-title">Популярные товары</h2>
-
-      <div class="product-grid">
-        ${PRODUCTS.slice(0, 4).map(productCard).join("")}
-      </div>
-    </section>
-  `;
-}
-
-function catalogPage() {
-  return `
-    <section class="section">
-      <h2 class="section-title">Каталог</h2>
-
-      <div class="product-grid">
-        ${PRODUCTS.map(productCard).join("")}
-      </div>
-    </section>
-  `;
-}
-
-function cartPage() {
-  const total = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
-  );
-
-  return `
-    <section class="section">
-      <h2 class="section-title">Корзина</h2>
-
-      <p class="muted">Баланс: ${money(balance)}</p>
-
-      ${
-        cart.length
-          ? cart.map(item => `
-              <article class="product-card" style="margin-top:12px">
-                <div class="product-name">
-                  ${icons[item.id] || "📦"}
-                  ${escapeHTML(item.name)}
-                </div>
-
-                <div class="product-description">
-                  ${item.quantity} шт. × ${money(item.price)}
-                </div>
-
-                <div class="product-price">
-                  ${money(item.price * item.quantity)}
-                </div>
-
-                <button class="primary-button"
-                  onclick="VexMart.removeFromCart(${Number(item.id)})">
-                  Удалить
-                </button>
-              </article>
-            `).join("")
-          : `
-              <div class="empty-state">
-                Корзина пока пуста
-              </div>
-            `
-      }
-
-      <div style="margin-top:20px">
-        <h3>Итого: ${money(total)}</h3>
-
-        <p class="muted" style="margin:10px 0">
-          Серверное оформление покупок пока не подключено.
-        </p>
-
-        <button class="primary-button" disabled>
-          Покупки скоро появятся
-        </button>
-      </div>
-    </section>
-  `;
-}
-
-function profilePage() {
-  const spent = purchases.reduce(
-    (sum, item) => sum + Number(item.total || 0),
-    0
-  );
-
-  return `
-    <section class="section">
-      <h2 class="section-title">Мой профиль</h2>
-
-      ${authPanel()}
-      ${storePanel()}
-
-      <article class="product-card">
-        <p class="muted">Мой баланс</p>
-
-        <h2 style="color:var(--green);margin-top:8px">
-          ${money(balance)}
-        </h2>
-      </article>
-
-      <article class="product-card" style="margin-top:12px">
-        <h3>Мои покупки</h3>
-
-        <p class="muted" style="margin-top:8px">
-          Всего покупок: ${purchases.length}
-        </p>
-      </article>
-
-      <article class="product-card" style="margin-top:12px">
-        <h3>Статистика</h3>
-
-        <p class="muted" style="margin-top:8px">
-          Потрачено: ${money(spent)}
-        </p>
-      </article>
-
-      <article class="product-card" style="margin-top:12px">
-        <h3>История покупок</h3>
-
-        ${
-          purchases.length
-            ? purchases.slice().reverse().map(item => `
-                <p class="muted" style="margin-top:10px">
-                  ${escapeHTML(item.date)} — ${money(item.total)}
-                </p>
-              `).join("")
-            : `
-                <p class="muted" style="margin-top:8px">
-                  Покупок пока нет
-                </p>
-              `
-        }
-      </article>
-    </section>
-  `;
-}
-
-function render() {
-  const pages = {
-    home: homePage,
-    catalog: catalogPage,
-    cart: cartPage,
-    profile: profilePage
-  };
-
-  app.innerHTML =
-    header() +
-    (pages[page] || homePage)() +
-    navigation();
-}
-
-const VexMart = {
-  navigate(nextPage) {
-    page = nextPage;
-    render();
+const btn = (text, call, off) => `<button class="primary-button" onclick="VexMart.${call}" ${off || busy ? "disabled" : ""}>${text}</button>`;
+const card = html => `<article class="product-card" style="margin-bottom:12px">${html}</article>`;
+const input = (id, hint) => `<input id="${id}" placeholder="${hint}" style="width:100%;padding:12px;margin:8px 0;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)">`;
+const needLogin = () => card(`<p>Войдите, чтобы продолжить.</p>${link ? `<p><a style="color:var(--green)" href="${esc(link)}" target="_blank">Открыть бота и подтвердить</a></p>` : ""}${btn("Войти через Telegram", "login()")}`);
+
+const STATUS = { queued: "ждёт открытия магазина", pending: "ждёт продавца", accepted: "принят", delivered: "доставлен", completed: "получен", done: "получен", cancelled: "отменён", rejected: "отклонён" };
+const pages = {
+  catalog() {
+    if (store) return btn("⬅️ Магазины", "back()") + `<h2 class="section-title">${esc(store.name)}</h2>` +
+      (products.map(p => card(`<b>${esc(p.name)}</b><p class="muted">${esc(p.description)}</p><p>${Number(p.price)} VXC</p>${btn("В корзину", `add(${Number(p.id)})`)}`)).join("") || `<p class="muted">Товаров пока нет.</p>`);
+    return `<h2 class="section-title">Магазины</h2>` + (stores ? stores.map(s => card(`<b>${esc(s.name)}</b><p class="muted">${esc(s.description)}</p>${btn(s.status === "closed" ? "Смотреть (закрыт)" : "Открыть", `open(${Number(s.id)})`)}`)).join("") : btn("Загрузить магазины", "go('catalog')"));
   },
-
-  addToCart(id) {
-    const product = PRODUCTS.find(item => item.id === id);
-    if (!product) return;
-
-    const existing = cart.find(item => item.id === id);
-
-    if (existing) {
-      existing.quantity++;
-    } else {
-      cart.push({
-        ...product,
-        quantity: 1
-      });
-    }
-
-    render();
+  cart() {
+    const items = [...cart.values()], total = items.reduce((a, i) => a + i.price * i.qty, 0);
+    return `<h2 class="section-title">Корзина</h2>` + items.map(i => card(`<b>${esc(i.name)}</b><p>${i.qty} × ${Number(i.price)} VXC</p>${btn("Убрать", `remove(${Number(i.id)})`)}`)).join("") +
+      (items.length ? `<p>Итого: ${total} VXC</p>` + (token ? btn("💳 Оформить заказ", "buy()") : needLogin()) : `<p class="muted">Корзина пуста.</p>`);
   },
-
-  removeFromCart(id) {
-    cart = cart.filter(item => item.id !== id);
-    render();
+  orders() {
+    if (!token) return `<h2 class="section-title">Заказы</h2>` + needLogin();
+    return `<h2 class="section-title">Мои заказы</h2>` + ((orders || []).map(o => card(`<b>Заказ #${Number(o.id)}</b><p class="muted">${esc(STATUS[o.status] || o.status)}, ${Number(o.total_price)} VXC</p>${["pending", "queued"].includes(o.status) ? btn("Отменить", `order(${Number(o.id)},'cancel')`) : ""}${o.status === "delivered" ? btn("Подтвердить получение", `order(${Number(o.id)},'confirm')`) : ""}`)).join("") || `<p class="muted">Заказов пока нет.</p>`);
   },
-
-  connectTelegram,
-
-  async refreshBalance() {
-    authMessage = "Обновляем баланс...";
-    render();
-    await loadWallet();
-  },
-
-  setStoreName(value) {
-    storeName = String(value || "").slice(0, 100);
-  },
-
-  async createStore() {
-    if (!token) {
-      storeMessage = "Сначала подключи Telegram.";
-      storeError = true;
-      render();
-      return;
-    }
-
-    const name = storeName.trim();
-
-    if (!name) {
-      storeMessage = "Введи название магазина.";
-      storeError = true;
-      render();
-      return;
-    }
-
-    if (name.length > 100) {
-      storeMessage = "Название не должно быть длиннее 100 символов.";
-      storeError = true;
-      render();
-      return;
-    }
-
-    if (storeBusy) return;
-
-    storeBusy = true;
-    storeMessage = "Отправляем запрос серверу...";
-    storeError = false;
-    render();
-
-    try {
-      const data = await apiRequest("/api/stores", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ name })
-      });
-
-      myStore = data.store || { name };
-      storeName = "";
-      storeMessage = data.message || "Магазин успешно создан!";
-      storeError = false;
-    } catch (error) {
-      if (error.code === "store_already_exists") {
-        myStore = error.store || null;
-        storeMessage = myStore
-          ? `У тебя уже есть магазин «${myStore.name}».`
-          : "У тебя уже есть магазин. Второй создать нельзя.";
-      } else if (error.code === "unauthorized" || error.status === 401) {
-        storeMessage = "Сессия истекла. Подключи Telegram заново.";
-      } else if (error.code === "telegram_user_not_found") {
-        storeMessage = "Аккаунт Telegram не найден в базе. Напиши /start боту и попробуй снова.";
-      } else if (error.code === "too_many_attempts") {
-        storeMessage = "Слишком много попыток. Подожди немного и попробуй снова.";
-      } else {
-        storeMessage = `Не удалось создать магазин: ${error.message}`;
-      }
-
-      storeError = !myStore;
-    } finally {
-      storeBusy = false;
-      render();
-    }
-  },
-
-  logout
+  profile() {
+    if (!wallet) return `<h2 class="section-title">Профиль</h2>` + needLogin();
+    return `<h2 class="section-title">${esc(wallet.first_name || wallet.username)}</h2>` +
+      card(`<h3>💸 Перевести VXC</h3>${input("to", "@username или Telegram ID")}${input("sum", "Сумма")}${btn("Перевести", "send()")}`) +
+      card(`<h3>🏪 Создать магазин</h3>${input("shop", "Название")}${btn("Создать", "create()")}`) + btn("Выйти", "logout()");
+  }
 };
-
-window.VexMart = VexMart;
-
-const tg = window.Telegram?.WebApp;
-
-if (tg) {
-  tg.ready();
-  tg.expand();
+function render() {
+  const nav = [["catalog", "▦ Каталог"], ["cart", `🛒 Корзина ${cart.size || ""}`], ["orders", "📦 Заказы"], ["profile", "● Профиль"]];
+  app.innerHTML = `<header class="header"><div class="logo">VEXMART</div><div class="balance">◆ ${wallet ? Number(wallet.balance) : "—"} VXC</div></header>
+    <section class="section">${message ? `<p role="status">${esc(message)}</p>` : ""}${pages[page]()}</section>
+    <nav class="bottom-nav">${nav.map(([id, name]) => `<button class="nav-button ${page === id ? "active" : ""}" onclick="VexMart.go('${id}')">${name}</button>`).join("")}</nav>`;
 }
+const val = id => document.getElementById(id).value.trim();
 
-render();
-checkExistingSession();
+window.VexMart = {
+  go(next) {
+    page = next; message = ""; render();
+    if (next === "catalog" && !store) act(async () => { stores = (await api("/api/stores")).stores; });
+    if (next === "orders" && token) act(async () => { orders = (await api("/api/orders")).orders; });
+  },
+  open: id => act(async () => { const j = await api(`/api/stores/${id}/products`); store = j.store; products = j.products; }),
+  back() { store = null; VexMart.go("catalog"); },
+  add(id) { const p = products.find(x => x.id === id), item = cart.get(id) || { ...p, qty: 0 }; item.qty++; cart.set(id, item); message = `Добавлено: ${p.name}`; render(); },
+  remove(id) { cart.delete(id); render(); },
+  buy: () => act(async () => {
+    await api("/api/checkout", { items: [...cart.values()].map(i => ({ product_id: i.id, quantity: i.qty })) });
+    cart.clear(); await loadWallet(); message = "Заказ оформлен. Смотрите вкладку «Заказы».";
+  }),
+  order: (id, action) => act(async () => { await api(`/api/orders/${id}/${action}`, {}); orders = (await api("/api/orders")).orders; await loadWallet(); }),
+  send() {
+    const to = val("to"), amount = Number(val("sum"));
+    if (!to || !Number.isInteger(amount) || amount < 1) { message = "Укажите получателя и целую сумму."; return render(); }
+    if (!confirm(`Перевести ${amount} VXC пользователю ${to}?`)) return;
+    act(async () => { await api("/api/transfer", { to, amount }); await loadWallet(); message = "Перевод выполнен."; });
+  },
+  create() { const name = val("shop"); if (name) act(async () => { await api("/api/stores", { name }); stores = null; message = "Магазин создан."; }); },
+  login: () => act(async () => {
+    const j = await api("/api/auth/telegram/start", null, "POST");
+    link = j.bot_link;
+    const challenge = new URL(link).searchParams.get("start").slice(5);
+    window.Telegram?.WebApp?.openTelegramLink?.(link);
+    let tries = 0;
+    const check = async () => {
+      try {
+        const s = await api(`/api/auth/telegram/status?challenge=${encodeURIComponent(challenge)}`);
+        if (s.token) { token = s.token; localStorage.setItem(KEY, token); link = ""; await loadWallet(); return render(); }
+      } catch (e) { if (e.status === 410) { link = ""; message = "Ссылка истекла. Войдите ещё раз."; return render(); } }
+      if (++tries < 100) setTimeout(check, 3000);
+    };
+    setTimeout(check, 3000);
+  }),
+  logout: () => act(async () => { try { await api("/api/auth/logout", null, "POST"); } finally { token = ""; wallet = null; localStorage.removeItem(KEY); } }),
+  async refreshBalance() { await loadWallet(); render(); }
+};
+window.Telegram?.WebApp?.ready();
+window.Telegram?.WebApp?.expand();
+VexMart.go("catalog");
+loadWallet().then(render);
