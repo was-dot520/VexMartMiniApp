@@ -1,7 +1,7 @@
 const API = "https://vexmartbot.onrender.com", KEY = "vexmart-auth-token";
 const app = document.getElementById("app");
 let token = localStorage.getItem(KEY) || "", wallet = null, page = "catalog";
-let stores = null, store = null, products = [], orders = null, shop = null, all = null, more = null, cat = 0, inbox = null, admin = null, draft = null, info = "";
+let stores = null, store = null, products = [], orders = null, shop = null, all = null, more = null, cat = 0, inbox = null, admin = null, draft = null, editing = null, places = null, info = "";
 let message = "", link = "", busy = false;
 const cart = new Map();
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -33,12 +33,17 @@ const needLogin = () => card(`<p>Войдите, чтобы продолжить
 const STATUS = { queued: "ждёт открытия магазина", pending: "ждёт продавца", accepted: "принят", delivered: "доставлен", completed: "получен", done: "получен", cancelled: "отменён", rejected: "отклонён" };
 const item = p => card(`<div class="product-image">🎁</div><b>${esc(p.name)}</b><p class="muted">${esc(p.description)}</p><p class="price">${Number(p.price)} VXC</p>${btn("В корзину", `add(${Number(p.id)})`)}${token ? btn(more?.favorites.includes(p.id) ? "❤️" : "🤍", `extra('favorite',${Number(p.id)})`) + btn("⭐ Оценить", `rate(${Number(p.id)})`) : ""}${token ? btn("💬 Спросить", `write('ask',${Number(p.id)})`) + btn("✍️ Отзыв", `write('review',${Number(p.id)})`) : ""}${btn("📖 Отзывы", `read('reviews',${Number(p.id)})`)}`);
 const grid = list => list.length ? `<div class="product-grid">${list.map(item).join("")}</div>` : `<p class="muted">Здесь пока пусто.</p>`;
+const list = (title, rows, line) => `<details><summary class="price">${title} (${rows.length})</summary>${card(rows.map(x => `<p>${line(x)}</p>`).join("") || "Пусто")}</details>`;
 const pages = {
+  map: () => `<h2 class="section-title">🗺 Магазины на карте</h2>${btn("📍 Сначала ближайшие", "nearby()")}` + ((places || []).map(s => card(`<b>${esc(s.name)}</b><p><a style="color:var(--green)" target="_blank" href="https://www.openstreetmap.org/?mlat=${Number(s.latitude)}&mlon=${Number(s.longitude)}#map=17/${Number(s.latitude)}/${Number(s.longitude)}">Показать на карте</a></p>${btn("Открыть магазин", `open(${Number(s.id)})`)}`)).join("") || `<p class="muted">${busy ? "Загружаю…" : "Магазинов с адресом пока нет."}</p>`),
+  edit: () => `<h2 class="section-title">${editing.action === "store" ? "Мой магазин" : "Товар"}</h2><p class="muted">Заполните только то, что хотите изменить.</p>${input("ename", "Новое название")}${input("edesc", "Новое описание")}${editing.action === "product" ? input("eprice", "Новая цена") : ""}${btn("Сохранить", "saveEdit()")}${btn("Отмена", "go('seller')")}`,
   info: () => btn("⬅️ Назад", "go('catalog')") + card(`<p style="white-space:pre-wrap">${esc(info)}</p>`),
   write: () => `<h2 class="section-title">${esc(draft.title)}</h2>${input("text", "Ваш текст")}${btn("Отправить", "sendText()")}${btn("Отмена", "go('catalog')")}`,
   inbox: () => `<h2 class="section-title">💬 Вопросы</h2>` + ((inbox?.questions || []).map(q => card(`<b>${esc(q.question)}</b><p class="muted">${esc(q.answer || "Ждёт ответа")}</p>${q.can_answer ? btn("Ответить", `write('answer',${Number(q.id)})`) : ""}`)).join("") || `<p class="muted">Вопросов пока нет.</p>`),
-  admin: () => !admin ? `<p class="muted">Нет данных.</p>` : `<h2 class="section-title">🛠 Админка</h2>` + card(`<p>Пользователи: ${admin.counts.users}<br>Магазины: ${admin.counts.stores}<br>Товары: ${admin.counts.products}<br>Заказы: ${admin.counts.orders}</p>`) +
-    (admin.super ? card(`<h3>💰 Разовая зарплата</h3>${input("who", "Telegram ID админа")}${input("pay", "Сумма")}${btn("Выдать", "salary()")}`) + card(`<h3>История</h3>${admin.payments.map(p => `<p>${Number(p.recipient_id)}: ${Number(p.amount)} VXC</p>`).join("")}`) : ""),
+  admin: () => !admin ? `<p class="muted">${busy ? "Загружаю…" : "Нет данных."}</p>` : `<h2 class="section-title">🛠 Админка</h2>` + card(`<p>Пользователи: ${admin.counts.users}<br>Магазины: ${admin.counts.stores}<br>Товары: ${admin.counts.products}<br>Заказы: ${admin.counts.orders}</p>`) +
+    (admin.super ? card(`<h3>💰 Разовая зарплата</h3>${input("who", "Telegram ID админа")}${input("pay", "Сумма")}${btn("Выдать", "salary()")}<select id="period" class="search" aria-label="Период"><option value="daily">Каждый день (09:00)</option><option value="weekly">Каждую неделю (1 09:00, где 1 = пн)</option><option value="monthly">Каждый месяц (число, напр. 15)</option></select>${input("when", "Когда, время омское")}${btn("Создать расписание", "plan()")}`) + admin.plans.map(p => card(`<b>${Number(p.recipient_id)}: ${Number(p.amount)} VXC</b><p class="muted">${esc(p.period)}, ${p.active ? "включено" : "выключено"}</p>${btn(p.active ? "Выключить" : "Включить", `planAction('plan_toggle',${Number(p.id)})`)}${btn("Удалить", `planAction('plan_delete',${Number(p.id)})`)}`)).join("") + card(`<h3>История</h3>${admin.payments.map(p => `<p>${Number(p.recipient_id)}: ${Number(p.amount)} VXC</p>`).join("")}`) : "") +
+    list("👥 Пользователи", admin.users, u => `${Number(u.id)} @${esc(u.username)}: ${Number(u.balance)} VXC`) + list("🏪 Магазины", admin.stores, s => `${esc(s.name)}: ${esc(s.status)}`) +
+    list("📦 Товары", admin.products, p => `${esc(p.name)}: ${Number(p.price)} VXC`) + list("🧾 Заказы", admin.orders, o => `#${Number(o.id)} ${esc(STATUS[o.status] || o.status)}, ${Number(o.total_price)} VXC`) + list("🗂 Категории", admin.categories, c => esc(c.name)),
   all() {
     const title = btn("⬅️ Магазины", "go('catalog')") + `<h2 class="section-title">Все товары</h2>`;
     if (!all) return title + btn("Загрузить", "go('all')");
@@ -52,12 +57,13 @@ const pages = {
     return `<h2 class="section-title">❤️ Избранное</h2>${grid(all.products.filter(p => more.favorites.includes(p.id)))}<h2 class="section-title">📋 Задания</h2>` +
       (more.tasks.map(t => card(`<b>${esc(t.task)}</b><p class="price">${Number(t.reward)} VXC</p>${t.completed ? "✅ Получено" : btn("Получить награду", `extra('claim',${Number(t.id)})`)}`)).join("") || `<p class="muted">Откройте «Задания» в боте, и они появятся здесь.</p>`) +
       `<h2 class="section-title">🏆 Достижения</h2>` + more.achievements.map(a => card(`<b>${a.earned ? esc(a.icon || "🏆") : "🔒"} ${esc(a.name)}</b><p class="muted">${esc(a.description)}</p>`)).join("") +
-      `<h2 class="section-title">📊 Лидеры по XP</h2>` + card(more.leaders.map((l, i) => `<p>${i + 1}. ${esc(l.name)}: ${Number(l.xp)}</p>`).join(""));
+      `<h2 class="section-title">📊 Лидеры по XP</h2>` + card(more.leaders.map((l, i) => `<p>${i + 1}. ${esc(l.name)}: ${Number(l.xp)}</p>`).join("")) +
+      [["🛒 Покупатели", more.buyers], ["🏪 Продавцы", more.sellers]].map(([t, rows]) => `<h2 class="section-title">${t}</h2>` + card(rows.map((l, i) => `<p>${i + 1}. ${esc(l.name)}: ${Number(l.count)}</p>`).join(""))).join("");
   },
   catalog() {
-    if (store) return btn("⬅️ Магазины", "back()") + `<h2 class="section-title">${esc(store.name)}</h2>` +
+    if (store) return btn("⬅️ Магазины", "back()") + `<h2 class="section-title">${esc(store.name)}</h2>` + (token ? card(`<p>Оцените магазин</p>${[1, 2, 3, 4, 5].map(n => btn(n + "★", `rateStore(${n})`)).join("")}`) : "") +
       grid(products);
-    return btn("🗂 Все товары и категории", "go('all')") + `<h2 class="section-title">Магазины</h2><input class="search" placeholder="🔎 Найти магазин" aria-label="Найти магазин" oninput="VexMart.find(this.value)">` + (stores ? stores.map(s => card(`<b>🏪 ${esc(s.name)}</b><p class="muted">${esc(s.description)}</p>${btn(s.status === "closed" ? "Смотреть (закрыт)" : "Открыть", `open(${Number(s.id)})`)}`)).join("") : btn("Загрузить магазины", "go('catalog')"));
+    return btn("🗺 Карта и рядом", "go('map')") + btn("🗂 Все товары и категории", "go('all')") + `<h2 class="section-title">Магазины</h2><input class="search" placeholder="🔎 Найти магазин" aria-label="Найти магазин" oninput="VexMart.find(this.value)">` + (stores ? stores.map(s => card(`<b>🏪 ${esc(s.name)}</b><p class="muted">${esc(s.description)}</p>${btn(s.status === "closed" ? "Смотреть (закрыт)" : "Открыть", `open(${Number(s.id)})`)}`)).join("") : btn("Загрузить магазины", "go('catalog')"));
   },
   cart() {
     const items = [...cart.values()], total = items.reduce((a, i) => a + i.price * i.qty, 0);
@@ -73,10 +79,10 @@ const pages = {
     if (!token) return title + needLogin();
     if (!shop) return title + btn("Загрузить", "go('seller')");
     if (!shop.store) return title + card(`<p>Магазина пока нет.</p>${input("shop", "Название")}${btn("Создать", "create()")}`);
-    return title + card(`<b>${esc(shop.store.name)}</b><p class="muted">${shop.store.open ? "Открыт" : "Закрыт"}</p>${btn(shop.store.open ? "🔴 Закрыть" : "🟢 Открыть", "seller('toggle')")}`) +
+    return title + card(`<b>${esc(shop.store.name)}</b><p class="muted">${shop.store.open ? "Открыт" : "Закрыт"}</p>${btn(shop.store.open ? "🔴 Закрыть" : "🟢 Открыть", "seller('toggle')")}${btn("✏️ Изменить магазин", "edit('store')")}`) +
       shop.orders.filter(o => ["queued", "pending", "accepted", "delivered"].includes(o.status)).map(o => card(`<b>Заказ #${Number(o.id)}</b><p class="muted">${esc(STATUS[o.status])}, ${Number(o.total_price)} VXC</p>${o.status === "pending" ? btn("Принять", `seller('accept',${Number(o.id)})`) + " " + btn("Отклонить", `seller('reject',${Number(o.id)})`) : ""}${o.status === "accepted" ? btn("Доставлен", `seller('deliver',${Number(o.id)})`) : ""}`)).join("") +
       card(`<h3>Новый товар</h3>${input("pname", "Название")}${input("pdesc", "Описание")}${input("pprice", "Цена в VXC")}${btn("Добавить", "addProduct()")}`) +
-      shop.products.map(p => card(`<b>${esc(p.name)}</b><p>${Number(p.price)} VXC</p>${btn("Удалить", `seller('delete',${Number(p.id)})`)}`)).join("");
+      shop.products.map(p => card(`<b>${esc(p.name)}</b><p>${Number(p.price)} VXC</p>${btn("Удалить", `seller('delete',${Number(p.id)})`)}${btn("✏️ Изменить", `edit('product',${Number(p.id)})`)}`)).join("");
   },
   profile() {
     if (!wallet) return `<h2 class="section-title">Профиль</h2>` + needLogin();
@@ -99,6 +105,7 @@ window.VexMart = {
     if (next === "catalog" && !store) act(async () => { stores = (await api("/api/stores")).stores; });
     if (next === "seller" && token) act(async () => { shop = await api("/api/seller"); });
     if (next === "all" || next === "more") act(async () => { all = await api("/api/catalog"); if (token) more = await api("/api/more"); });
+    if (next === "map") act(async () => { places = (await api("/api/map")).stores; });
     if (next === "inbox") act(async () => { inbox = await api("/api/inbox"); });
     if (next === "admin") act(async () => { admin = null; admin = await api("/api/admin"); });
     if (next === "orders" && token) act(async () => { orders = (await api("/api/orders")).orders; });
@@ -126,6 +133,27 @@ window.VexMart = {
   salary() {
     const to = Number(val("who")), amount = Number(val("pay"));
     if (to && amount > 0 && confirm(`Выдать ${amount} VXC админу ${to}?`)) act(async () => { await api("/api/admin", { to, amount }); admin = await api("/api/admin"); await loadWallet(); message = "Зарплата выдана."; });
+  },
+  edit(action, id) { editing = { action, id }; page = "edit"; message = ""; render(); },
+  saveEdit() {
+    const body = { ...editing, name: val("ename"), description: val("edesc"), price: editing.action === "product" ? Number(val("eprice")) || 0 : 0 };
+    act(async () => { await api("/api/edit", body); shop = await api("/api/seller"); all = null; page = "seller"; message = "Сохранено."; });
+  },
+  rateStore: rating => act(async () => { await api("/api/edit", { action: "rate", id: store.id, rating }); message = "Оценка сохранена."; }),
+  nearby() {
+    if (!navigator.geolocation) { message = "Геолокация недоступна."; return render(); }
+    navigator.geolocation.getCurrentPosition(({ coords: c }) => {
+      const d = s => Math.hypot(s.latitude - c.latitude, (s.longitude - c.longitude) * Math.cos(c.latitude * Math.PI / 180));
+      places?.sort((a, b) => d(a) - d(b)); message = "Ближайшие сверху."; render();
+    }, () => { message = "Разрешите доступ к геолокации."; render(); });
+  },
+  plan() {
+    const body = { action: "plan_add", to: Number(val("who")), amount: Number(val("pay")), period: document.getElementById("period").value, when: val("when") };
+    if (body.to && body.amount > 0 && body.when && confirm(`Создать выплату ${body.amount} VXC для ${body.to}?`)) act(async () => { await api("/api/admin", body); admin = await api("/api/admin"); message = "Расписание создано."; });
+  },
+  planAction(action, id) {
+    if (action === "plan_delete" && !confirm("Удалить расписание?")) return;
+    act(async () => { await api("/api/admin", { action, id }); admin = await api("/api/admin"); });
   },
   find(text) {
     const q = text.trim().toLowerCase();
