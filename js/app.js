@@ -4,6 +4,7 @@ let token = localStorage.getItem(KEY) || "", wallet = null, page = "catalog";
 let stores = null, store = null, products = [], orders = null, shop = null, all = null, more = null, cat = 0, inbox = null, admin = null, draft = null, editing = null, places = null, team = null, photos = {}, picked = "", info = "";
 let message = "", link = "", busy = false;
 const cart = new Map();
+let trail = [], last = null, goingBack = false, enterUntil = 0;
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 async function api(path, body, method = body ? "POST" : "GET") {
@@ -145,7 +146,7 @@ window.VexMart = {
     const to = Number(val("who")), amount = Number(val("pay"));
     if (to && amount > 0 && confirm(`Выдать ${amount} VXC админу ${to}?`)) act(async () => { await api("/api/admin", { to, amount }); admin = await api("/api/admin"); await loadWallet(); message = "Зарплата выдана."; });
   },
-  edit(action, id) { picked = "", trail = [], last = null, goingBack = false, enterUntil = 0; editing = { action, id }; page = "edit"; message = ""; render(); },
+  edit(action, id) { picked = ""; editing = { action, id }; page = "edit"; message = ""; render(); },
   saveEdit() {
     const body = { ...editing, name: val("ename"), description: val("edesc"), price: editing.action === "product" ? Number(val("eprice")) || 0 : 0 };
     const extra = editing.action === "product" ? { action: "product_extra", id: editing.id, cashback: val("cashback"), category: val("category") } : null;
