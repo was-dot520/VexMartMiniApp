@@ -214,3 +214,14 @@ button {
 .nav-button{flex:1;min-width:0;font-size:11px}
 
 .product-card .primary-button{margin:4px 4px 0 0}
+
+/* Анимации и кнопка назад */
+.back{display:block;margin:0 0 12px;padding:6px 12px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;font:inherit;font-size:14px}
+.enter{animation:enter .3s ease-out}
+@keyframes enter{from{opacity:0;transform:translateX(24px)}}
+.loader{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:20;padding:10px 18px;background:var(--surface-light);border-radius:20px;white-space:nowrap;font-weight:700}
+.loader i{display:inline-block;font-style:normal;font-size:24px;animation:jump .9s infinite}
+.loader i:nth-child(2){animation-delay:.15s}
+.loader i:nth-child(3){animation-delay:.3s}
+@keyframes jump{30%{transform:translateY(-8px)}60%{transform:none}}
+@media(prefers-reduced-motion:reduce){.enter{animation:none}}
