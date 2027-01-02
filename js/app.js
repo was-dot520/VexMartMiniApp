@@ -40,7 +40,7 @@ const pages = {
     (team.stats ? card(`<h3>📊 Статистика</h3><p>Заказов: ${team.stats.orders}<br>Выполнено: ${team.stats.done}<br>Выручка: ${team.stats.revenue} VXC</p>`) + card(`<h3>Продавцы</h3>${team.sellers.map(x => `<p>${Number(x)}</p>`).join("") || "<p>Пока никого</p>"}${input("friend", "Telegram ID друга")}${btn("Пригласить", "invite()")}`) + btn("🗑 Удалить магазин", "deleteStore()") : "")),
   map: () => `<h2 class="section-title">🗺 Магазины на карте</h2>${btn("📍 Сначала ближайшие", "nearby()")}` + ((places || []).map(s => card(`<b>${esc(s.name)}</b><p><a style="color:var(--green)" target="_blank" href="https://www.openstreetmap.org/?mlat=${Number(s.latitude)}&mlon=${Number(s.longitude)}#map=17/${Number(s.latitude)}/${Number(s.longitude)}">Показать на карте</a></p>${btn("Открыть магазин", `open(${Number(s.id)})`)}`)).join("") || `<p class="muted">${busy ? "Загружаю…" : "Магазинов с адресом пока нет."}</p>`),
   edit: () => `<h2 class="section-title">${editing.action === "store" ? "Мой магазин" : "Товар"}</h2><p class="muted">Заполните только то, что хотите изменить.</p>${input("ename", "Новое название")}${input("edesc", "Новое описание")}${editing.action === "product" ? input("eprice", "Новая цена") + input("cashback", "Кэшбэк в VXC") + card(`<label class="primary-button" style="display:block;text-align:center">📷 Загрузить фото товара<input type="file" accept="image/*" hidden onchange="VexMart.pick(this.files[0])"></label><img id="preview" alt="Выбранное фото" hidden style="width:100%;margin-top:8px;border-radius:12px">${btn("✅ Готово", "upload()")}<p id="photoNote" class="muted"></p>`) + `<select id="category" class="search" aria-label="Категория"><option value="">Категория без изменений</option>${(all?.categories || []).map(c => `<option value="${Number(c.id)}">${esc(c.name)}</option>`).join("")}</select>` : ""}${btn("Сохранить", "saveEdit()")}${btn("Отмена", "go('seller')")}`,
-  info: () => btn("⬅️ Назад", "go('catalog')") + card(`<p style="white-space:pre-wrap">${esc(info)}</p>`),
+  info: () => card(`<p style="white-space:pre-wrap">${esc(info)}</p>`),
   write: () => `<h2 class="section-title">${esc(draft.title)}</h2>${input("text", "Ваш текст")}${btn("Отправить", "sendText()")}${btn("Отмена", "go('catalog')")}`,
   inbox: () => `<h2 class="section-title">💬 Вопросы</h2>` + ((inbox?.questions || []).map(q => card(`<b>${esc(q.question)}</b><p class="muted">${esc(q.answer || "Ждёт ответа")}</p>${q.can_answer ? btn("Ответить", `write('answer',${Number(q.id)})`) : ""}`)).join("") || `<p class="muted">Вопросов пока нет.</p>`),
   admin: () => !admin ? `<p class="muted">${busy ? "Загружаю…" : "Нет данных."}</p>` : `<h2 class="section-title">🛠 Админка</h2>` + card(`<p>Пользователи: ${admin.counts.users}<br>Магазины: ${admin.counts.stores}<br>Товары: ${admin.counts.products}<br>Заказы: ${admin.counts.orders}</p>`) +
@@ -49,7 +49,7 @@ const pages = {
     list("📦 Товары", admin.products, p => `${esc(p.name)}: ${Number(p.price)} VXC`) + list("🧾 Заказы", admin.orders, o => `#${Number(o.id)} ${esc(STATUS[o.status] || o.status)}, ${Number(o.total_price)} VXC`) + list("🗂 Категории", admin.categories, c => esc(c.name)) +
     card(`<h3>🧪 Проверки</h3>${btn("Диагностика", "check()")}${input("test", "ID товара")}${btn("Тестовая покупка", "testBuy()")}`),
   all() {
-    const title = btn("⬅️ Магазины", "go('catalog')") + `<h2 class="section-title">Все товары</h2>`;
+    const title = `<h2 class="section-title">Все товары</h2>`;
     if (!all) return title + btn("Загрузить", "go('all')");
     return title + `<input class="search" placeholder="🔎 Найти товар" aria-label="Найти товар" oninput="VexMart.find(this.value)">` +
       `<select class="search" aria-label="Категория" onchange="VexMart.category(this.value)"><option value="0">Все категории</option>${all.categories.map(c => `<option value="${Number(c.id)}" ${c.id === cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>` +
@@ -65,7 +65,7 @@ const pages = {
       [["🛒 Покупатели", more.buyers], ["🏪 Продавцы", more.sellers]].map(([t, rows]) => `<h2 class="section-title">${t}</h2>` + card(rows.map((l, i) => `<p>${i + 1}. ${esc(l.name)}: ${Number(l.count)}</p>`).join(""))).join("");
   },
   catalog() {
-    if (store) return btn("⬅️ Магазины", "back()") + `<h2 class="section-title">${esc(store.name)}</h2>` + (token ? btn("💼 Хочу продавать здесь", `teamAction('apply',${Number(store.id)})`) : "") + (token ? card(`<p>Оцените магазин</p>${[1, 2, 3, 4, 5].map(n => btn(n + "★", `rateStore(${n})`)).join("")}`) : "") +
+    if (store) return `<h2 class="section-title">${esc(store.name)}</h2>` + (token ? btn("💼 Хочу продавать здесь", `teamAction('apply',${Number(store.id)})`) : "") + (token ? card(`<p>Оцените магазин</p>${[1, 2, 3, 4, 5].map(n => btn(n + "★", `rateStore(${n})`)).join("")}`) : "") +
       grid(products);
     return btn("🗺 Карта и рядом", "go('map')") + btn("🗂 Все товары и категории", "go('all')") + `<h2 class="section-title">Магазины</h2><input class="search" placeholder="🔎 Найти магазин" aria-label="Найти магазин" oninput="VexMart.find(this.value)">` + (stores ? stores.map(s => card(`<b>🏪 ${esc(s.name)}</b><p class="muted">${esc(s.description)}</p>${btn(s.status === "closed" ? "Смотреть (закрыт)" : "Открыть", `open(${Number(s.id)})`)}`)).join("") : btn("Загрузить магазины", "go('catalog')"));
   },
@@ -96,9 +96,15 @@ const pages = {
   }
 };
 function render() {
+  const key = `${page}:${store?.id || 0}`;
+  if (last?.key !== key) {
+    if (last && !goingBack) trail.push(last);
+    enterUntil = Date.now() + 300;
+  }
+  last = { key, page, store, products }; goingBack = false;
   const nav = [["catalog", "▦ Каталог"], ["cart", `🛒 Корзина ${cart.size || ""}`], ["orders", "📦 Заказы"], ["seller", "🏪 Продажи"], ["more", "🎯 Ещё"], ["profile", "● Профиль"]];
   app.innerHTML = `<header class="header"><div class="logo">VEXMART <span class="beta">бета</span></div><div class="balance">◆ ${wallet ? Number(wallet.balance) : "—"} VXC</div></header>
-    <section class="section">${message ? `<p role="status">${esc(message)}</p>` : ""}${pages[page]()}</section>
+    <section class="section ${Date.now() < enterUntil ? "enter" : ""}"><button class="back" onclick="VexMart.navBack()">⬅️ Назад</button>${message ? `<p role="status">${esc(message)}</p>` : ""}${pages[page]()}</section>${busy ? `<div class="loader" role="status">Загрузка<i>.</i><i>.</i><i>.</i></div>` : ""}
     <nav class="bottom-nav">${nav.map(([id, name]) => `<button class="nav-button ${page === id ? "active" : ""}" onclick="VexMart.go('${id}')">${name}</button>`).join("")}</nav>`;
 }
 const val = id => document.getElementById(id).value.trim();
@@ -139,7 +145,7 @@ window.VexMart = {
     const to = Number(val("who")), amount = Number(val("pay"));
     if (to && amount > 0 && confirm(`Выдать ${amount} VXC админу ${to}?`)) act(async () => { await api("/api/admin", { to, amount }); admin = await api("/api/admin"); await loadWallet(); message = "Зарплата выдана."; });
   },
-  edit(action, id) { picked = ""; editing = { action, id }; page = "edit"; message = ""; render(); },
+  edit(action, id) { picked = "", trail = [], last = null, goingBack = false, enterUntil = 0; editing = { action, id }; page = "edit"; message = ""; render(); },
   saveEdit() {
     const body = { ...editing, name: val("ename"), description: val("edesc"), price: editing.action === "product" ? Number(val("eprice")) || 0 : 0 };
     const extra = editing.action === "product" ? { action: "product_extra", id: editing.id, cashback: val("cashback"), category: val("category") } : null;
@@ -186,6 +192,12 @@ window.VexMart = {
   upload() {
     if (!picked) { document.getElementById("photoNote").textContent = "Сначала выбери фото."; return; }
     act(async () => { await api("/api/photo", { id: editing.id, image: picked }); picked = ""; await loadPhotos(); page = "seller"; message = "Фото загружено."; });
+  },
+  navBack() {
+    const prev = trail.pop() || { page: "catalog", store: null, products: [] };
+    goingBack = true; message = "";
+    ({ page, store, products } = prev);
+    render();
   },
   find(text) {
     const q = text.trim().toLowerCase();
